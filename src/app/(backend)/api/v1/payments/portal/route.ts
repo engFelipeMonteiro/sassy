@@ -1,71 +1,23 @@
-import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 
+import { requireContext } from "@/libs/server/context";
+import { errorResponse, HttpError } from "@/libs/server/http";
 import { stripe } from "@/libs/stripe";
-import { supabaseServerClient as supabase } from "@/libs/supabase/server";
-import AuthService from "@/services/auth";
+import { supabaseServerClient } from "@/libs/supabase/server";
 import PaymentService from "@/services/payment";
 import SubscriptionService from "@/services/subscription";
 
+/** Only owners/admins of the active org can open its billing portal. */
 export async function POST() {
   try {
-    const headersList = headers();
-    const cleanBearer = (await headersList)
-      .get("authorization")
-      ?.replace("Bearer ", "");
+    const { org } = await requireContext(["owner", "admin"]);
 
-    if (!cleanBearer) {
-      return NextResponse.json(
-        { error: "Auth session missing!" },
-        { status: 401 }
-      );
-    }
+    const customerId = await new SubscriptionService(supabaseServerClient).getOrgStripeCustomerId(org.id);
+    if (!customerId) throw new HttpError(404, "No billing account for this organization");
 
-    const authService = new AuthService(supabase);
-    const subscriptionService = new SubscriptionService(supabase);
-    const PaymentServiceInstance = new PaymentService(stripe);
-
-    const user = await authService.getUser(cleanBearer);
-
-    if (!user) {
-      return NextResponse.json(
-        { error: "User not authenticated" },
-        { status: 401 }
-      );
-    }
-
-    const subscription = await subscriptionService.getSubscriptionByUserId(
-      user.id
-    );
-
-    if (!subscription) {
-      return NextResponse.json(
-        { error: "No subscription found for user" },
-        { status: 404 }
-      );
-    }
-
-    const customerId =
-      await PaymentServiceInstance.getCustomerIdFromSubscription(
-        subscription.stripe_subscription_id
-      );
-
-    if (!customerId) {
-      return NextResponse.json(
-        { error: "No customerId found for subscription" },
-        { status: 404 }
-      );
-    }
-
-    const portalSession =
-      await PaymentServiceInstance.createBillingPortalSession(customerId);
-
-    return NextResponse.json({ url: portalSession.url }, { status: 200 });
+    const portal = await new PaymentService(stripe).createBillingPortalSession(customerId);
+    return NextResponse.json({ url: portal.url }, { status: 200 });
   } catch (error) {
-    console.error("Error creating billing portal session:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 }
-    );
+    return errorResponse(error, "portal");
   }
 }

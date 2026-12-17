@@ -1,7 +1,6 @@
 import { loadStripe } from '@stripe/stripe-js';
 import Stripe from 'stripe';
 
-import { calculateCurrencyAmount } from '@/utils/calculateCurrencyAmount';
 
 export default class PaymentService {
   private stripe: Stripe;
@@ -10,33 +9,56 @@ export default class PaymentService {
     this.stripe = stripe;
   }
 
-  async createCheckoutSession(
-    priceId: string,
-    plan: string,
-    userId: string,
-    origin: string,
-    freeTrial?: number,
-    currency?: string
-  ): Promise<Stripe.Checkout.Session> {
-    const price = await this.getPrice(priceId);
-    const recurringInterval = price.recurring?.interval;
+  /**
+   * All inputs here are server-derived: the price is re-fetched from Stripe,
+   * the plan comes from the product, the org and customer from the session.
+   */
+  async createCheckoutSession(params: {
+    price: Stripe.Price;
+    plan: string;
+    orgId: string;
+    customerId: string;
+    origin: string;
+    freeTrialDays?: number;
+  }): Promise<Stripe.Checkout.Session> {
+    const { price, plan, orgId, customerId, origin, freeTrialDays } = params;
 
-    if (!recurringInterval) {
-      throw new Error('Recurring interval not found for this price');
-    }
-
-    const sessionData = this.buildCheckoutSessionData(
-      priceId,
-      plan,
-      userId,
-      origin,
-      recurringInterval,
-      freeTrial,
-      currency,
-      price.unit_amount
-    );
+    const sessionData: Stripe.Checkout.SessionCreateParams = {
+      mode: 'subscription',
+      customer: customerId,
+      client_reference_id: orgId,
+      line_items: [{ price: price.id, quantity: 1 }],
+      success_url: `${origin}/payments?status=success`,
+      cancel_url: `${origin}/payments?status=cancel`,
+      metadata: { orgId, plan },
+      subscription_data: {
+        metadata: { orgId, plan },
+        ...(freeTrialDays ? { trial_period_days: freeTrialDays } : {}),
+      },
+    };
 
     return await this.stripe.checkout.sessions.create(sessionData);
+  }
+
+  async getActiveRecurringPrice(priceId: string): Promise<Stripe.Price | null> {
+    try {
+      const price = await this.stripe.prices.retrieve(priceId, { expand: ['product'] });
+      if (!price.active || !price.recurring) return null;
+      return price;
+    } catch {
+      return null;
+    }
+  }
+
+  async getSubscription(subscriptionId: string): Promise<Stripe.Subscription> {
+    return this.stripe.subscriptions.retrieve(subscriptionId, { expand: ['items.data.price.product'] });
+  }
+
+  async createCustomer(orgId: string, orgName: string, email?: string): Promise<Stripe.Customer> {
+    return this.stripe.customers.create(
+      { name: orgName, email, metadata: { orgId } },
+      { idempotencyKey: `org-customer-${orgId}` }
+    );
   }
 
   async listActivePrices(): Promise<Stripe.Price[]> {
@@ -46,16 +68,6 @@ export default class PaymentService {
 
   constructWebhookEvent(rawBody: string | Buffer, sig: string | string[], secret: string): Stripe.Event {
     return this.stripe.webhooks.constructEvent(rawBody, sig, secret);
-  }
-
-  async getCustomerIdFromSubscription(subscriptionId: string): Promise<string | null> {
-    try {
-      const subscription = await this.stripe.subscriptions.retrieve(subscriptionId);
-      return subscription.customer as string;
-    } catch (error) {
-      console.error('Erro ao buscar assinatura:', error);
-      return null;
-    }
   }
 
   async createBillingPortalSession(customerId: string): Promise<Stripe.BillingPortal.Session> {
@@ -69,57 +81,5 @@ export default class PaymentService {
     loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!).then((clientStripe) => {
       clientStripe?.redirectToCheckout({ sessionId });
     });
-  }
-
-  private async getPrice(priceId: string): Promise<Stripe.Price> {
-    return this.stripe.prices.retrieve(priceId);
-  }
-
-  private buildCheckoutSessionData(
-    priceId: string,
-    plan: string,
-    userId: string,
-    origin: string,
-    recurringInterval: Stripe.Price.Recurring.Interval,
-    freeTrial?: number,
-    currency?: string,
-    unitAmount?: number | null
-  ): Stripe.Checkout.SessionCreateParams {
-    const sessionData: Stripe.Checkout.SessionCreateParams = {
-      payment_method_types: ['card'],
-      line_items: [this.buildLineItem(priceId, plan, recurringInterval, currency, unitAmount)],
-      mode: 'subscription',
-      success_url: `${origin}/payments?status=success`,
-      cancel_url: `${origin}/payments?status=cancel`,
-      metadata: { userId, plan },
-    };
-
-    if (freeTrial) {
-      sessionData.subscription_data = { trial_period_days: freeTrial };
-    }
-
-    return sessionData;
-  }
-
-  private buildLineItem(
-    priceId: string,
-    plan: string,
-    recurringInterval: Stripe.Price.Recurring.Interval,
-    currency?: string,
-    unitAmount?: number | null
-  ): Stripe.Checkout.SessionCreateParams.LineItem {
-    if (!currency || !unitAmount) {
-      return { price: priceId, quantity: 1 };
-    }
-
-    return {
-      price_data: {
-        currency,
-        product_data: { name: plan },
-        recurring: { interval: recurringInterval },
-        unit_amount: calculateCurrencyAmount(String(unitAmount), currency),
-      },
-      quantity: 1,
-    };
   }
 }

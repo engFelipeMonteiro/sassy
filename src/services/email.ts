@@ -41,12 +41,10 @@ export default class EmailService {
         process.env.MAILGUN_SECRET_DOMAIN || "MAILGUN_SECRET_DOMAIN",
         message
       );
-      console.log(`Email sent successfully to: ${to.join(", ")}`);
+      console.log(`Email sent to ${to.length} recipient(s)`);
     } catch (error) {
       console.error("Error sending email:", error);
-      throw new Error(
-        `Failed to send email to: ${to.join(", ")}. Error: ${error}`
-      );
+      throw new Error("Failed to send email");
     }
   }
 
@@ -57,7 +55,7 @@ export default class EmailService {
     text,
     html,
   }: EmailParams): void {
-    if (!from || to! || !subject || text! || !html) {
+    if (!from || !to?.length || !subject || !text || !html) {
       throw new Error("Missing required email parameters.");
     }
   }

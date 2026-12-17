@@ -1,20 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { errorResponse, HttpError, readJson, requireString } from "@/libs/server/http";
 import { createClient } from "@/libs/supabase/server";
 import AuthService from "@/services/auth";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { password } = body;
+    const body = await readJson(request);
+    const password = requireString(body.password, "password", 256);
+    if (password.length < 8) throw new HttpError(400, "Password must have at least 8 characters");
 
-    const supabase = await createClient();
-    const authService = new AuthService(supabase);
-    const response = await authService.updatePassword(password);
+    const authService = new AuthService(await createClient());
+    if (!(await authService.getUser())) throw new HttpError(401, "Not authenticated");
 
-    return NextResponse.json({ response }, { status: 200 });
+    await authService.updatePassword(password).catch(() => {
+      throw new HttpError(400, "Could not update password");
+    });
+
+    return NextResponse.json({ response: true }, { status: 200 });
   } catch (error) {
-    console.error(error);
-    return NextResponse.json({ error: error }, { status: 500 });
+    return errorResponse(error, "auth/new-password");
   }
 }

@@ -1,20 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { errorResponse, readJson, requireString } from "@/libs/server/http";
 import { createClient } from "@/libs/supabase/server";
 import AuthService from "@/services/auth";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { email } = body;
+    const body = await readJson(request);
+    const email = requireString(body.email, "email", 254).toLowerCase();
 
-    const supabase = await createClient();
-    const authService = new AuthService(supabase);
-    const response = await authService.forgotPassword(email);
+    const authService = new AuthService(await createClient());
+    // Always answer 200 so the endpoint can't be used to discover accounts.
+    await authService.forgotPassword(email).catch((e) => console.error("[auth/forgot-password]", e));
 
-    return NextResponse.json({ response }, { status: 200 });
+    return NextResponse.json({ response: true }, { status: 200 });
   } catch (error) {
-    console.error(error);
-    return NextResponse.json({ error: error }, { status: 500 });
+    return errorResponse(error, "auth/forgot-password");
   }
 }

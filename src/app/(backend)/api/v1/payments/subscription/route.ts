@@ -1,29 +1,28 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
-import { supabaseServerClient as supabase } from "@/libs/supabase/server";
+import { requireContext } from "@/libs/server/context";
+import { errorResponse } from "@/libs/server/http";
+import { createClient } from "@/libs/supabase/server";
 import SubscriptionService from "@/services/subscription";
 
-export async function GET(request: NextRequest) {
+/** Returns the subscription of the caller's active org (RLS-scoped read). */
+export async function GET() {
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId");
+    const { org, plan } = await requireContext();
+    const supabase = await createClient();
+    const subscription = await new SubscriptionService(supabase).getLatestForOrg(org.id);
 
-    if (!userId || typeof userId !== "string") {
-      throw new Error("Invalid or missing userId");
-    }
-
-    const subscriptionService = new SubscriptionService(supabase);
-    const subscription = await subscriptionService.getSubscriptionByUserId(
-      userId
+    return NextResponse.json(
+      {
+        orgId: org.id,
+        plan,
+        status: subscription?.status ?? null,
+        currentPeriodEnd: subscription?.current_period_end ?? null,
+        cancelAtPeriodEnd: subscription?.cancel_at_period_end ?? false,
+      },
+      { status: 200 }
     );
-
-    if (!subscription) {
-      return NextResponse.json({ status: 204 });
-    }
-
-    return NextResponse.json(subscription, { status: 200 });
   } catch (error) {
-    console.error(error);
-    return NextResponse.json({ error: error }, { status: 500 });
+    return errorResponse(error, "subscription");
   }
 }

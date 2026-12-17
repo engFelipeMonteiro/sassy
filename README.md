@@ -56,22 +56,18 @@ src/
 - **Supabase** is used for user authentication and real-time database management. The `subscriptions` table is created to store subscription-related data for each user.
 - **Stripe** is integrated to handle payment processing and subscription plan management.
 
-### SQL Script for Creating the `subscriptions` Table in Supabase:
+### Database schema (multi-tenant, RLS on)
 
-```sql
-CREATE TABLE subscriptions (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    stripe_subscription_id TEXT UNIQUE,
-    plan TEXT CHECK (plan IN ('free', 'starter', 'creator', 'pro')) NOT NULL DEFAULT 'free',
-    status TEXT CHECK (status IN ('active', 'canceled', 'past_due', 'incomplete', 'trialing')) NOT NULL DEFAULT 'active',
-    current_period_start TIMESTAMP WITH TIME ZONE,
-    current_period_end TIMESTAMP WITH TIME ZONE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-```
+Run `supabase/migrations/20261217000000_orgs_memberships_subscriptions.sql` (or `supabase db push`). It creates:
 
-> **Note:** Since subscription data is sensitive, ensure that **Row Level Security (RLS)** is disabled for the `subscriptions` table.
+- `organizations`: the billing entity (holds `stripe_customer_id`). A personal org is created automatically on signup.
+- `memberships`: user ↔ org with role `owner | admin | member`.
+- `subscriptions`: one per Stripe subscription, linked to an org. Written **only** by the webhook.
+- `stripe_events`: webhook idempotency.
+
+> **Row Level Security is ENABLED on every table.** Never disable it: the publishable key is public, so RLS is what isolates tenants. Every new business table must have an `org_id` and the policy template at the end of the migration.
+
+Stripe setup: set `metadata.plan` (`starter`, `creator` or `pro`) on each product. The plan is always derived from the product on the server, never from the client.
 
 ### Environment Configuration:
 

@@ -1,20 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { errorResponse, HttpError, readJson, requireString } from "@/libs/server/http";
 import { createClient } from "@/libs/supabase/server";
 import AuthService from "@/services/auth";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { token } = body;
+    const body = await readJson(request);
+    const token = requireString(body.token, "token", 1024);
 
-    const supabase = await createClient();
-    const authService = new AuthService(supabase);
-    const response = await authService.confirmEmail(token, "signup");
+    const authService = new AuthService(await createClient());
+    const user = await authService.confirmEmail(token, "signup").catch(() => {
+      throw new HttpError(400, "Invalid or expired confirmation link");
+    });
 
-    return NextResponse.json({ response }, { status: 200 });
+    return NextResponse.json({ response: { id: user?.id } }, { status: 200 });
   } catch (error) {
-    console.error(error);
-    return NextResponse.json({ error: error }, { status: 500 });
+    return errorResponse(error, "auth/confirm-signup");
   }
 }
