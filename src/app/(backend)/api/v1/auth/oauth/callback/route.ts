@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { errorResponse, HttpError, readJson, requireString } from "@/libs/server/http";
+import { clientIp, enforceRateLimit, limits } from "@/libs/server/rateLimit";
 import { createClient } from "@/libs/supabase/server";
 
 export async function POST(request: NextRequest) {
   try {
     const body = await readJson(request);
     const code = requireString(body.code, "code", 1024);
+    await enforceRateLimit(limits.oauthIp(await clientIp()));
 
     const supabase = await createClient();
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);

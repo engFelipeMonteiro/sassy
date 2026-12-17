@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { HAS_FREE_TRIAL } from "@/constants/has-free-trial";
 import { requireContext } from "@/libs/server/context";
 import { errorResponse, HttpError, readJson, requireString } from "@/libs/server/http";
+import { clientIp, enforceRateLimit, limits } from "@/libs/server/rateLimit";
 import { resolvePlanFromProduct } from "@/libs/server/plans";
 import { stripe } from "@/libs/stripe";
 import { supabaseServerClient } from "@/libs/supabase/server";
@@ -16,6 +17,7 @@ import SubscriptionService from "@/services/subscription";
 export async function POST(request: NextRequest) {
   try {
     const { user, org } = await requireContext(["owner", "admin"]);
+    await enforceRateLimit(limits.billingUser(user.id));
     const body = await readJson<{ priceId?: unknown }>(request);
     const priceId = requireString(body.priceId, "priceId", 255);
 

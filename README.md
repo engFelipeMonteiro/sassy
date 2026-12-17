@@ -67,6 +67,8 @@ Run `supabase/migrations/20261217000000_orgs_memberships_subscriptions.sql` (or 
 
 > **Row Level Security is ENABLED on every table.** Never disable it: the publishable key is public, so RLS is what isolates tenants. Every new business table must have an `org_id` and the policy template at the end of the migration.
 
+Rate limiting: `supabase/migrations/20261217010000_rate_limits.sql` adds a Postgres-based limiter used by the auth and billing routes. Tune the limits in `src/libs/server/rateLimit.ts`.
+
 Stripe setup: set `metadata.plan` (`starter`, `creator` or `pro`) on each product. The plan is always derived from the product on the server, never from the client.
 
 ### Environment Configuration:

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { errorResponse, HttpError, readJson, requireString } from "@/libs/server/http";
+import { clientIp, enforceRateLimit, limits } from "@/libs/server/rateLimit";
 import { createClient } from "@/libs/supabase/server";
 import AuthService from "@/services/auth";
 import { isValidEmail } from "@/utils/isValidEmail";
@@ -10,6 +11,7 @@ export async function POST(request: NextRequest) {
     const body = await readJson(request);
     const email = requireString(body.email, "email", 254).toLowerCase();
     const password = requireString(body.password, "password", 256);
+    await enforceRateLimit(limits.signupIp(await clientIp()));
 
     if (!isValidEmail(email)) throw new HttpError(400, "Invalid email");
     if (password.length < 8) throw new HttpError(400, "Password must have at least 8 characters");

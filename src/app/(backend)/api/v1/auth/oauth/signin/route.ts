@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Provider } from "@supabase/supabase-js";
 
 import { errorResponse, HttpError, readJson } from "@/libs/server/http";
+import { clientIp, enforceRateLimit, limits } from "@/libs/server/rateLimit";
 import { createClient } from "@/libs/supabase/server";
 
 // Only providers you actually enabled in Supabase.
@@ -10,6 +11,7 @@ const ALLOWED_PROVIDERS: Provider[] = ["google", "facebook", "twitter"];
 
 export async function POST(request: NextRequest) {
   try {
+    await enforceRateLimit(limits.oauthIp(await clientIp()));
     const { provider } = await readJson<{ provider?: unknown }>(request);
     if (!ALLOWED_PROVIDERS.includes(provider as Provider)) {
       throw new HttpError(400, "Unsupported provider");

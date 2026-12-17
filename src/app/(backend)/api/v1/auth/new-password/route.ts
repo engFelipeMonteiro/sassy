@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { errorResponse, HttpError, readJson, requireString } from "@/libs/server/http";
+import { clientIp, enforceRateLimit, limits } from "@/libs/server/rateLimit";
 import { createClient } from "@/libs/supabase/server";
 import AuthService from "@/services/auth";
 
@@ -11,7 +12,9 @@ export async function POST(request: NextRequest) {
     if (password.length < 8) throw new HttpError(400, "Password must have at least 8 characters");
 
     const authService = new AuthService(await createClient());
-    if (!(await authService.getUser())) throw new HttpError(401, "Not authenticated");
+    const user = await authService.getUser();
+    if (!user) throw new HttpError(401, "Not authenticated");
+    await enforceRateLimit(limits.passwordUser(user.id));
 
     await authService.updatePassword(password).catch(() => {
       throw new HttpError(400, "Could not update password");
