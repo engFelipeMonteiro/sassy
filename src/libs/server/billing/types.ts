@@ -1,12 +1,15 @@
 /**
- * Provider-agnostic billing contract. The app (routes, DB) only talks to
- * this interface; each payment provider (Stripe, Asaas, ...) is an adapter.
+ * Provider-agnostic billing port (`BIL-GW-01`).
+ * Routes and domain services interact only with this contract;
+ * Stripe, Asaas, etc. are adapters behind `PaymentGateway`.
  */
 
 export type BillingProviderId = "stripe" | "asaas";
 
 export const PAID_PLANS = ["starter", "creator", "pro"] as const;
 export type PaidPlan = (typeof PAID_PLANS)[number];
+
+export type PaymentMethod = "card" | "pix" | "boleto";
 
 export type SubscriptionStatus =
   | "trialing"
@@ -16,62 +19,91 @@ export type SubscriptionStatus =
   | "incomplete"
   | "paused";
 
-export type BillingPrice = {
-  id: string;
-  plan: PaidPlan;
-  productName: string;
-  description: string | null;
-  interval: "month" | "year";
-  /** Major units as string, e.g. "29" */
-  amount: string;
-  currency: string;
+export type GatewayCapabilities = {
+  hostedCheckout: boolean;
+  hostedPortal: boolean;
+  inAppCancel: boolean;
+  inAppPlanChange: boolean;
+  invoiceLink: boolean;
+  requiresTaxId: boolean;
+  supportedMethods: readonly PaymentMethod[];
 };
 
-export type NormalizedSubscription = {
-  externalId: string;
-  externalCustomerId: string;
-  externalPriceId: string;
-  plan: PaidPlan;
-  status: SubscriptionStatus;
-  currentPeriodStart: string | null;
-  currentPeriodEnd: string | null;
-  cancelAtPeriodEnd: boolean;
+export type CatalogPrice = {
+  id: string;
+  planId: string;
+  planName: string;
+  provider: BillingProviderId;
+  interval: "month" | "year";
+  currency: string;
+  amountMinor: number;
+  externalPriceId: string | null;
+  active?: boolean;
 };
 
 export type NormalizedEvent = {
   externalEventId: string;
   type: string;
-  /** Subscription to (re)sync from the provider, if the event concerns one. */
   subscriptionId: string | null;
-  /** True for the first successful payment of a new subscription. */
+  customerId: string | null;
+  externalReference: string | null;
   isActivation: boolean;
+  rawPayload: Record<string, unknown>;
 };
 
-export interface BillingProvider {
+export type NormalizedSubscription = {
+  externalId: string;
+  externalCustomerId: string;
+  externalPriceId: string | null;
+  planId: string | null;
+  planPriceId: string | null;
+  status: SubscriptionStatus;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  pendingInvoiceUrl: string | null;
+  inactivationReason?: "dunning" | "user_cancel" | null;
+};
+
+export type StartSubscriptionResult =
+  | { kind: "redirect"; url: string; externalRef: string }
+  | { kind: "pending_invoice"; externalSubscriptionId: string; invoiceUrl: string };
+
+export type StartSubscriptionInput = {
+  orgId: string;
+  customerId: string;
+  price: CatalogPrice;
+  paymentMethod?: PaymentMethod;
+  successUrl: string;
+  cancelUrl: string;
+  previousExternalRef?: string | null;
+  trialEndsAt?: string | null;
+};
+
+export interface PaymentGateway {
   readonly id: BillingProviderId;
+  readonly capabilities: GatewayCapabilities;
 
-  listPrices(): Promise<BillingPrice[]>;
-
-  /** Returns the price only if it is active, recurring and maps to a known plan. */
-  getPrice(priceId: string): Promise<BillingPrice | null>;
-
-  createCustomer(input: { orgId: string; name: string; email?: string; cnpj?: string | null }): Promise<string>;
-
-  /** Returns a URL to redirect the user to. */
-  createCheckout(input: {
+  ensureCustomer(input: {
     orgId: string;
-    customerId: string;
-    price: BillingPrice;
-    successUrl: string;
-    cancelUrl: string;
-  }): Promise<{ url: string }>;
+    name: string;
+    email?: string;
+    taxId?: string | null;
+  }): Promise<string>;
 
-  /** Self-service management page, if the provider offers one. */
-  createPortal(input: { customerId: string; returnUrl: string }): Promise<{ url: string } | null>;
+  startSubscription(input: StartSubscriptionInput): Promise<StartSubscriptionResult>;
 
-  /** Verifies authenticity and normalizes. Throws on invalid signature/token. */
-  parseWebhook(request: Request): Promise<NormalizedEvent>;
+  cancelSubscription(externalId: string, opts: { atPeriodEnd: boolean }): Promise<void>;
 
-  /** Source of truth: always re-fetch instead of trusting webhook payloads. */
-  getSubscription(subscriptionId: string): Promise<NormalizedSubscription | null>;
+  resumeSubscription?(externalId: string): Promise<void>;
+
+  changePlan(externalId: string, newPrice: CatalogPrice, orgId: string): Promise<void>;
+
+  createPortal?(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
+
+  /** Verifies authenticity from raw payload + headers (throws 401 HttpError on invalid signature/token). */
+  verifyWebhook(rawBody: string, headers: Headers): Promise<NormalizedEvent>;
+
+  /** Source of truth: re-fetch subscription state instead of trusting webhook payloads blindly. */
+  fetchSubscription(externalId: string): Promise<NormalizedSubscription | null>;
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getBillingProvider } from "@/libs/server/billing";
+import { getPaymentGateway } from "@/libs/server/billing";
 import { requireContext } from "@/libs/server/context";
 import { errorResponse, HttpError } from "@/libs/server/http";
 import { enforceRateLimit, limits } from "@/libs/server/rateLimit";
@@ -15,16 +15,19 @@ export async function POST() {
 
     const repo = new BillingRepository(supabaseAdminClient);
     const subscription = await repo.getLatestSubscription(org.id);
-    const provider = getBillingProvider(subscription?.provider);
+    const gateway = getPaymentGateway(subscription?.provider);
 
-    const customerId = await repo.getCustomerId(org.id, provider.id);
+    if (!gateway.capabilities.hostedPortal || !gateway.createPortal) {
+      throw new HttpError(501, "Billing portal not available for this provider");
+    }
+
+    const customerId = await repo.getCustomerId(org.id, gateway.id);
     if (!customerId) throw new HttpError(404, "No billing account for this organization");
 
-    const portal = await provider.createPortal({
+    const portal = await gateway.createPortal({
       customerId,
       returnUrl: `${process.env.NEXT_PUBLIC_PROJECT_URL}/dashboard/subscription`,
     });
-    if (!portal) throw new HttpError(501, "Billing portal not available for this provider");
 
     return NextResponse.json({ url: portal.url }, { status: 200 });
   } catch (error) {

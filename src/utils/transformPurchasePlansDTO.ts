@@ -1,108 +1,120 @@
-import { calculateCurrencyAmount } from "./calculateCurrencyAmount";
-
 export interface InputData {
-    id: string;
-    plan?: 'starter' | 'creator' | 'pro';
-    productName: string;
-    description: string | null;
-    interval: 'month' | 'year';
-    amount: string;
-    currency: string;
+  id: string;
+  planId: string;
+  planName: string;
+  interval: "month" | "year";
+  amountMinor: number;
+  currency: string;
 }
 
-interface Plan {
-    id: 'starter' | 'creator' | 'pro';
-    name: string;
-    priceMonthly: string;
-    priceAnnual: string;
-    idMonthly: string;
-    idAnnual: string;
-    description: string;
-    features: string[];
-    extraFeatures: string;
+export interface Plan {
+  id: "starter" | "creator" | "pro";
+  name: string;
+  priceMonthly: string;
+  priceAnnual: string;
+  idMonthly: string;
+  idAnnual: string;
+  description: string;
+  features: string[];
+  extraFeatures: string;
 }
 
-type PlanDetails = Omit<Plan, 'priceMonthly' | 'priceAnnual' | 'idMonthly' | 'idAnnual'>;
+type PlanDetails = Omit<Plan, "priceMonthly" | "priceAnnual" | "idMonthly" | "idAnnual">;
 
-export function transformPurchasePlansDTO(data: InputData[], translate: (key: string) => string, currency: string): Plan[] {
-    const planDetails: Record<string, PlanDetails> = {
-        "Starter": {
-            id: "starter",
-            name: translate('components.pricing.plans.starter.title'),
-            description: translate('components.pricing.plans.starter.description'),
-            features: [
-                translate('components.pricing.plans.starter.features.first'),
-                translate('components.pricing.plans.starter.features.second'),
-                translate('components.pricing.plans.starter.features.third'),
-            ],
-            extraFeatures: translate('components.pricing.plans.starter.extra')
-        },
-        "Creator": {
-            id: "creator",
-            name: translate('components.pricing.plans.creator.title'),
-            description: translate('components.pricing.plans.creator.description'),
-            features: [
-                translate('components.pricing.plans.creator.features.first'),
-                translate('components.pricing.plans.creator.features.second'),
-                translate('components.pricing.plans.creator.features.third'),
-            ],
-            extraFeatures: translate('components.pricing.plans.creator.extra')
-        },
-        "Pro": {
-            id: "pro",
-            name: translate('components.pricing.plans.pro.title'),
-            description: translate('components.pricing.plans.pro.description'),
-            features: [
-                translate('components.pricing.plans.pro.features.first'),
-                translate('components.pricing.plans.pro.features.second'),
-                translate('components.pricing.plans.pro.features.third'),
-            ],
-            extraFeatures: translate('components.pricing.plans.pro.extra')
-        }
-    };
+export function formatCatalogPrice(
+  amountMinor: number,
+  currency: string,
+  interval: "month" | "year",
+  locale = "en-US"
+): string {
+  const majorAmount = amountMinor / 100;
+  const hasCents = amountMinor % 100 !== 0;
 
-    const plansMap: Record<string, Plan> = {};
+  const formattedAmount = new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: currency.toUpperCase(),
+    minimumFractionDigits: hasCents ? 2 : 0,
+    maximumFractionDigits: 2,
+  }).format(majorAmount);
 
-    const setPlanPrice = (planName: string, interval: 'month' | 'year', amount: string, id: string, currency: string): void => {
-        const newUnitAmount = calculateCurrencyAmount(amount, currency);
+  const isPt = locale.toLowerCase().startsWith("pt");
+  const intervalLabel = interval === "month" ? (isPt ? "mês" : "month") : isPt ? "ano" : "year";
+  return `${formattedAmount}/${intervalLabel}`;
+}
 
+export function transformPurchasePlansDTO(
+  data: InputData[],
+  translate: (key: string) => string,
+  locale = "en-US"
+): Plan[] {
+  const planDetails: Record<"starter" | "creator" | "pro", PlanDetails> = {
+    starter: {
+      id: "starter",
+      name: translate("components.pricing.plans.starter.title"),
+      description: translate("components.pricing.plans.starter.description"),
+      features: [
+        translate("components.pricing.plans.starter.features.first"),
+        translate("components.pricing.plans.starter.features.second"),
+        translate("components.pricing.plans.starter.features.third"),
+      ],
+      extraFeatures: translate("components.pricing.plans.starter.extra"),
+    },
+    creator: {
+      id: "creator",
+      name: translate("components.pricing.plans.creator.title"),
+      description: translate("components.pricing.plans.creator.description"),
+      features: [
+        translate("components.pricing.plans.creator.features.first"),
+        translate("components.pricing.plans.creator.features.second"),
+        translate("components.pricing.plans.creator.features.third"),
+      ],
+      extraFeatures: translate("components.pricing.plans.creator.extra"),
+    },
+    pro: {
+      id: "pro",
+      name: translate("components.pricing.plans.pro.title"),
+      description: translate("components.pricing.plans.pro.description"),
+      features: [
+        translate("components.pricing.plans.pro.features.first"),
+        translate("components.pricing.plans.pro.features.second"),
+        translate("components.pricing.plans.pro.features.third"),
+      ],
+      extraFeatures: translate("components.pricing.plans.pro.extra"),
+    },
+  };
 
-        if (interval === 'month') {
-            plansMap[planName].priceMonthly = formatPrice('components.pricing.plans.prices.monthly', String(newUnitAmount));
-            plansMap[planName].idMonthly = id;
-        } else if (interval === 'year') {
-            plansMap[planName].priceAnnual = formatPrice('components.pricing.plans.prices.annual', String(newUnitAmount));
-            plansMap[planName].idAnnual = id;
-        }
-    };
+  const plansMap: Partial<Record<"starter" | "creator" | "pro", Plan>> = {};
 
-    const formatPrice = (key: string, amount: string): string => {
-        return `${translate(key).replace("{value}", amount)}`;
-    };
+  if (Array.isArray(data)) {
+    for (const item of data) {
+      const key = item.planId.toLowerCase() as "starter" | "creator" | "pro";
+      const details = planDetails[key];
+      if (!details) continue;
 
-    if (Array.isArray(data)) {
-        data.forEach(item => {
-            const planName = item.plan
-                ? item.plan.charAt(0).toUpperCase() + item.plan.slice(1)
-                : item.productName.split(" - ")[1];
-            if (!planName || !planDetails[planName]) {
-                console.warn(`Invalid plan name: ${item.productName}`);
-                return;
-            }
+      if (!plansMap[key]) {
+        plansMap[key] = {
+          ...details,
+          priceMonthly: "",
+          priceAnnual: "",
+          idMonthly: "",
+          idAnnual: "",
+        };
+      }
 
-            if (!plansMap[planName]) {
-                plansMap[planName] = {
-                    ...planDetails[planName],
-                    priceMonthly: "",
-                    priceAnnual: "",
-                    idMonthly: "",
-                    idAnnual: ""
-                };
-            }
+      const target = plansMap[key]!;
+      const formatted = formatCatalogPrice(item.amountMinor, item.currency, item.interval, locale);
 
-            setPlanPrice(planName, item.interval, item.amount, item.id, currency);
-        });
+      if (item.interval === "month") {
+        target.priceMonthly = formatted;
+        target.idMonthly = item.id;
+      } else if (item.interval === "year") {
+        target.priceAnnual = formatted;
+        target.idAnnual = item.id;
+      }
     }
+  }
 
-    return ["Starter", "Creator", "Pro"].map(planName => plansMap[planName]);
+  return (["starter", "creator", "pro"] as const)
+    .map((key) => plansMap[key])
+    .filter((plan): plan is Plan => Boolean(plan));
 }

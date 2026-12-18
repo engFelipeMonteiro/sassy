@@ -29,12 +29,12 @@ export const useCheckout = () => {
         return;
       }
 
-      const priceId = isAnnual ? plan.idAnnual : plan.idMonthly;
+      const planPriceId = isAnnual ? plan.idAnnual : plan.idMonthly;
       const response = await fetch("/api/v1/payments/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // Only the price is sent; org, plan and trial are resolved on the server.
-        body: JSON.stringify({ priceId }),
+        // Only the internal catalog price UUID is sent; org, plan and trial are resolved on the server.
+        body: JSON.stringify({ planPriceId }),
       });
 
       const { url } = await response.json();

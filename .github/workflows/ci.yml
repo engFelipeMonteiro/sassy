@@ -80,3 +80,10 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           NODE_OPTIONS: --max-old-space-size=4096
+      - name: Verify Stripe billing catalog against DB
+        if: ${{ secrets.STRIPE_SECRET_KEY != '' && secrets.SUPABASE_SECRET_KEY != '' && secrets.NEXT_PUBLIC_SUPABASE_URL != '' }}
+        run: pnpm run catalog:verify
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
