@@ -1,0 +1,4 @@
+export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_PASSWORD_LENGTH = 256;
+export const RECOVERY_AMR_MAX_AGE_SECONDS = 600;
+export const CURRENT_TERMS_VERSION = "2026-12-v1";

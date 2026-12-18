@@ -2,19 +2,21 @@
 
 import { useSearchParams } from "next/navigation";
 
-import { useReducer, useEffect } from "react";
+import { useEffect, useReducer } from "react";
 
 import { NewPasswordBridge } from "@/bridges/new-password";
 import BackLinkComponent from "@/components/v1/BackLink";
 import ButtonComponent from "@/components/v1/Button";
 import InputComponent from "@/components/v1/Input";
 import PasswordStrengthIndicator from "@/components/v1/PasswordStrength";
+import Spinner from "@/components/v1/Spinner";
+import { MIN_PASSWORD_LENGTH } from "@/constants/auth";
 import { useI18n } from "@/contexts/i18nContext";
 
 const initialState = {
   isLoading: false,
+  isExchanging: true,
   isSuccess: false,
-  tokenValue: "",
   inputValue: {
     password: "",
     confirmPassword: "",
@@ -31,6 +33,7 @@ export type NewPasswordStateType = typeof initialState;
 
 export type NewPasswordAction =
   | { type: "SET_LOADING"; payload: boolean }
+  | { type: "SET_EXCHANGING"; payload: boolean }
   | {
       type: "SET_INPUT_VALUE";
       payload: { password?: string; confirmPassword?: string };
@@ -44,13 +47,14 @@ export type NewPasswordAction =
         token?: string;
       };
     }
-  | { type: "SET_PASSWORD_CHANGED"; payload: boolean }
-  | { type: "SET_TOKEN_VALUE"; payload: string };
+  | { type: "SET_PASSWORD_CHANGED"; payload: boolean };
 
 function reducer(state: NewPasswordStateType, action: NewPasswordAction) {
   switch (action.type) {
     case "SET_LOADING":
       return { ...state, isLoading: action.payload };
+    case "SET_EXCHANGING":
+      return { ...state, isExchanging: action.payload };
     case "SET_INPUT_VALUE":
       return {
         ...state,
@@ -60,8 +64,6 @@ function reducer(state: NewPasswordStateType, action: NewPasswordAction) {
       return { ...state, errors: { ...state.errors, ...action.payload } };
     case "SET_PASSWORD_CHANGED":
       return { ...state, isSuccess: action.payload };
-    case "SET_TOKEN_VALUE":
-      return { ...state, tokenValue: action.payload };
     default:
       return state;
   }
@@ -73,16 +75,60 @@ export default function NewPassword() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
-    const token = searchParams?.get("code");
-    if (!token) {
+    const tokenHash = searchParams?.get("token_hash");
+    const type = searchParams?.get("type");
+    const code = searchParams?.get("code");
+
+    if (!tokenHash && !code) {
       dispatch({
         type: "SET_ERRORS",
         payload: { token: translate("errors.missing-token") },
       });
-    } else {
-      dispatch({ type: "SET_TOKEN_VALUE", payload: token });
+      dispatch({ type: "SET_EXCHANGING", payload: false });
+      return;
     }
-  }, []);
+
+    let cancelled = false;
+    async function exchangeRecoveryToken() {
+      try {
+        const res = await fetch("/api/v1/auth/recovery/exchange", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            tokenHash ? { tokenHash, type } : { code }
+          ),
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.response?.ok) {
+          throw new Error(data?.error || translate("errors.missing-token"));
+        }
+        if (typeof window !== "undefined") {
+          window.history.replaceState({}, "", window.location.pathname);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          dispatch({
+            type: "SET_ERRORS",
+            payload: {
+              token:
+                err instanceof Error
+                  ? err.message
+                  : translate("errors.missing-token"),
+            },
+          });
+        }
+      } finally {
+        if (!cancelled) {
+          dispatch({ type: "SET_EXCHANGING", payload: false });
+        }
+      }
+    }
+
+    exchangeRecoveryToken();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, translate]);
 
   async function handleNewPassword() {
     try {
@@ -92,7 +138,7 @@ export default function NewPassword() {
         payload: { password: "", confirmPassword: "", general: "" },
       });
 
-      const isPasswordValid = state.inputValue.password.length >= 6;
+      const isPasswordValid = state.inputValue.password.length >= MIN_PASSWORD_LENGTH;
       const isPasswordsMatch =
         state.inputValue.password === state.inputValue.confirmPassword;
 
@@ -106,11 +152,11 @@ export default function NewPassword() {
               : translate("errors.password-match"),
           },
         });
-        throw new Error("Validation Error");
+        return;
       }
 
-      const forgotPasswordBridge = new NewPasswordBridge();
-      const response = await forgotPasswordBridge.execute({
+      const newPasswordBridge = new NewPasswordBridge();
+      const response = await newPasswordBridge.execute({
         password: state.inputValue.password,
       });
 
@@ -122,13 +168,11 @@ export default function NewPassword() {
           payload: { general: translate("errors.general") },
         });
       }
-    } catch (err) {
-      if (err instanceof Error && err.message !== "Validation Error") {
-        dispatch({
-          type: "SET_ERRORS",
-          payload: { general: translate("errors.unexpected") },
-        });
-      }
+    } catch {
+      dispatch({
+        type: "SET_ERRORS",
+        payload: { general: translate("errors.unexpected") },
+      });
     } finally {
       dispatch({ type: "SET_LOADING", payload: false });
     }
@@ -136,7 +180,9 @@ export default function NewPassword() {
 
   return (
     <>
-      {state.errors.token ? (
+      {state.isExchanging ? (
+        <Spinner />
+      ) : state.errors.token ? (
         <>
           <BackLinkComponent
             href="/signin"

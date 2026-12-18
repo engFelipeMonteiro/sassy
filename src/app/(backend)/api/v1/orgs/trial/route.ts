@@ -21,7 +21,9 @@ const MESSAGES: Record<string, [number, string]> = {
 export async function POST(request: NextRequest) {
   try {
     const { user, org } = await requireContext(["owner", "admin"]);
-    await enforceRateLimit(limits.trialUser(user.id), limits.trialOrg(org.id));
+    await enforceRateLimit([limits.trialUser(user.id), limits.trialOrg(org.id)], {
+      mode: "fail-closed",
+    });
 
     const body = await readJson(request);
     const cnpj = normalizeCnpj(requireString(body.cnpj, "cnpj", 32));

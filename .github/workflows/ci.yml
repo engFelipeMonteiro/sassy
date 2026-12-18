@@ -48,8 +48,9 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
-      - run: supabase start -x analytics,edge-runtime,functions,imgproxy,inbucket,meta,realtime,storage,studio,vector
+      - run: supabase db start
       - run: supabase test db
+      - run: supabase db lint
       - if: always()
         run: supabase stop --no-backup
 
@@ -73,6 +74,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build
         env:
+          SKIP_ENV_VALIDATION: "1"
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}

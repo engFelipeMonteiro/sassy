@@ -14,7 +14,7 @@ import BillingRepository from "@/services/billing";
 export async function POST(request: NextRequest) {
   try {
     const { user, org } = await requireContext(["owner", "admin"]);
-    await enforceRateLimit(limits.billingUser(user.id));
+    await enforceRateLimit([limits.billingUser(user.id)], { mode: "fail-closed" });
     const body = await readJson<{ priceId?: unknown }>(request);
     const priceId = requireString(body.priceId, "priceId", 255);
 

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 
 import { User } from "@supabase/supabase-js";
 
+import { hasAcceptedCurrentTerms } from "@/libs/server/consent";
 import { HttpError } from "@/libs/server/http";
 import { AppPlan } from "@/libs/server/plans";
 import { createClient } from "@/libs/supabase/server";
@@ -11,6 +12,7 @@ export type RequestContext = {
   user: User;
   org: ActiveOrg;
   plan: AppPlan;
+  hasTermsConsent: boolean;
 };
 
 /**
@@ -29,13 +31,22 @@ export async function getRequestContext(): Promise<RequestContext | null> {
   const org = await orgService.resolveActive(user.id, preferred);
   if (!org) return null;
 
-  const plan = await orgService.getPlan(org.id);
-  return { user, org, plan };
+  const [plan, hasTermsConsent] = await Promise.all([
+    orgService.getPlan(org.id),
+    hasAcceptedCurrentTerms(supabase, user.id),
+  ]);
+  return { user, org, plan, hasTermsConsent };
 }
 
-export async function requireContext(roles?: OrgRole[]): Promise<RequestContext> {
+export async function requireContext(
+  roles?: OrgRole[],
+  options: { requireConsent?: boolean } = {}
+): Promise<RequestContext> {
   const ctx = await getRequestContext();
   if (!ctx) throw new HttpError(401, "Not authenticated");
+  if (options.requireConsent !== false && !ctx.hasTermsConsent) {
+    throw new HttpError(403, "Terms of service acceptance required");
+  }
   if (roles && !roles.includes(ctx.org.role)) {
     throw new HttpError(403, "Insufficient permissions for this organization");
   }

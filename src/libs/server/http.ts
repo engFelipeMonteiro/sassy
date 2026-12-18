@@ -19,6 +19,11 @@ export function errorResponse(error: unknown, context = "api"): NextResponse {
 }
 
 export async function readJson<T = Record<string, unknown>>(request: Request): Promise<T> {
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) {
+    throw new HttpError(415, "Content-Type must be application/json");
+  }
+
   try {
     const body = await request.json();
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();

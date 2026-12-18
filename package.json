@@ -12,7 +12,7 @@
     "test:coverage": "jest --coverage --collectCoverageFrom='src/**/*.{js,ts,tsx}'",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix ",
-    "stripe:listen": "stripe listen --forward-to localhost:3000/api/v1/payments/webhooks"
+    "stripe:listen": "stripe listen --forward-to localhost:3000/api/v1/payments/webhooks/stripe"
   },
   "dependencies": {
     "@datadog/browser-logs": "^6.6.4",
@@ -27,7 +27,8 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "server-only": "^0.0.1",
-    "stripe": "^18.1.0"
+    "stripe": "^18.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@babel/preset-env": "^7.27.2",

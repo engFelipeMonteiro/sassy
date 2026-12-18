@@ -11,7 +11,7 @@ import BillingRepository from "@/services/billing";
 export async function POST() {
   try {
     const { user, org } = await requireContext(["owner", "admin"]);
-    await enforceRateLimit(limits.billingUser(user.id));
+    await enforceRateLimit([limits.billingUser(user.id)], { mode: "fail-closed" });
 
     const repo = new BillingRepository(supabaseAdminClient);
     const subscription = await repo.getLatestSubscription(org.id);

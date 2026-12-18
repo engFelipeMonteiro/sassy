@@ -9,7 +9,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await readJson(request);
     const email = requireString(body.email, "email", 254).toLowerCase();
-    await enforceRateLimit(limits.forgotIp(await clientIp()), limits.forgotEmail(email));
+    await enforceRateLimit([limits.forgotIp(await clientIp()), limits.forgotEmail(email)]);
 
     const authService = new AuthService(await createClient());
     // Always answer 200 so the endpoint can't be used to discover accounts.
