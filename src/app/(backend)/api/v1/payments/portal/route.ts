@@ -4,7 +4,7 @@ import { getBillingProvider } from "@/libs/server/billing";
 import { requireContext } from "@/libs/server/context";
 import { errorResponse, HttpError } from "@/libs/server/http";
 import { enforceRateLimit, limits } from "@/libs/server/rateLimit";
-import { supabaseServerClient } from "@/libs/supabase/server";
+import { supabaseAdminClient } from "@/libs/supabase/admin";
 import BillingRepository from "@/services/billing";
 
 /** Only owners/admins of the active org can open its billing portal. */
@@ -13,7 +13,7 @@ export async function POST() {
     const { user, org } = await requireContext(["owner", "admin"]);
     await enforceRateLimit(limits.billingUser(user.id));
 
-    const repo = new BillingRepository(supabaseServerClient);
+    const repo = new BillingRepository(supabaseAdminClient);
     const subscription = await repo.getLatestSubscription(org.id);
     const provider = getBillingProvider(subscription?.provider);
 

@@ -41,3 +41,12 @@ export async function requireContext(roles?: OrgRole[]): Promise<RequestContext>
   }
   return ctx;
 }
+
+/** Requires an authenticated org member with a non-expired plan or trial. */
+export async function requireActivePlan(roles?: OrgRole[]): Promise<RequestContext> {
+  const ctx = await requireContext(roles);
+  if (ctx.plan === "expired") {
+    throw new HttpError(402, "Active subscription or trial required");
+  }
+  return ctx;
+}

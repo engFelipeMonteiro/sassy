@@ -12,7 +12,30 @@ export type SubscriptionRecord = {
   current_period_start: string | null;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
+  past_due_since: string | null;
+  updated_at: string;
 };
+
+const PLAN_RANK: Record<string, number> = {
+  pro: 30,
+  creator: 20,
+  starter: 10,
+};
+
+const DEFAULT_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function isEligibleSubscription(sub: SubscriptionRecord, nowMs: number): boolean {
+  if (sub.status === "active" || sub.status === "trialing") {
+    if (sub.cancel_at_period_end && sub.current_period_end && Date.parse(sub.current_period_end) <= nowMs) {
+      return false;
+    }
+    return true;
+  }
+  if (sub.status === "past_due" && sub.past_due_since) {
+    return Date.parse(sub.past_due_since) + DEFAULT_GRACE_MS > nowMs;
+  }
+  return false;
+}
 
 /**
  * DB access for billing. Writes require the SECRET-key client (webhook /
@@ -24,13 +47,28 @@ export default class BillingRepository {
   async getLatestSubscription(orgId: string): Promise<SubscriptionRecord | null> {
     const { data, error } = await this.supabase
       .from("subscriptions")
-      .select("org_id, provider, external_subscription_id, external_price_id, plan, status, current_period_start, current_period_end, cancel_at_period_end")
+      .select(
+        "org_id, provider, external_subscription_id, external_price_id, plan, status, current_period_start, current_period_end, cancel_at_period_end, past_due_since, updated_at"
+      )
       .eq("org_id", orgId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+      .order("updated_at", { ascending: false });
     if (error) throw error;
-    return data as SubscriptionRecord | null;
+
+    const rows = (data ?? []) as SubscriptionRecord[];
+    if (rows.length === 0) return null;
+
+    const nowMs = Date.now();
+    const eligible = rows.filter((row) => isEligibleSubscription(row, nowMs));
+    if (eligible.length > 0) {
+      eligible.sort((a, b) => {
+        const rankDiff = (PLAN_RANK[b.plan] ?? 0) - (PLAN_RANK[a.plan] ?? 0);
+        if (rankDiff !== 0) return rankDiff;
+        return Date.parse(b.updated_at) - Date.parse(a.updated_at);
+      });
+      return eligible[0];
+    }
+
+    return rows[0];
   }
 
   async upsertSubscription(orgId: string, provider: BillingProviderId, sub: NormalizedSubscription): Promise<void> {

@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 
 import { FINISH_CHECKOUT_EMAIL } from "@/constants/finish-checkout-email";
-import { supabaseServerClient as supabase } from "@/libs/supabase/server";
+import { supabaseAdminClient as supabase } from "@/libs/supabase/admin";
 import BillingRepository from "@/services/billing";
 import EmailService from "@/services/email";
 
-import { getBillingProvider } from "./index";
 import { BillingProviderId, NormalizedEvent } from "./types";
+
+import { getBillingProvider } from "./index";
 
 async function sendWelcomeEmail(orgId: string, plan: string) {
   const { data: owner } = await supabase

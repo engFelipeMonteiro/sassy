@@ -4,7 +4,7 @@ import { getBillingProvider } from "@/libs/server/billing";
 import { requireContext } from "@/libs/server/context";
 import { errorResponse, HttpError, readJson, requireString } from "@/libs/server/http";
 import { enforceRateLimit, limits } from "@/libs/server/rateLimit";
-import { supabaseServerClient } from "@/libs/supabase/server";
+import { supabaseAdminClient } from "@/libs/supabase/admin";
 import BillingRepository from "@/services/billing";
 
 /**
@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
     const priceId = requireString(body.priceId, "priceId", 255);
 
     const provider = getBillingProvider();
-    const repo = new BillingRepository(supabaseServerClient);
+    const repo = new BillingRepository(supabaseAdminClient);
 
     const price = await provider.getPrice(priceId);
     if (!price) throw new HttpError(400, "Invalid price");

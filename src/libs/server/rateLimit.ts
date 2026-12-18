@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 
 import { HttpError } from "@/libs/server/http";
-import { supabaseServerClient } from "@/libs/supabase/server";
+import { supabaseAdminClient } from "@/libs/supabase/admin";
 
 type Rule = { key: string; limit: number; windowSeconds: number };
 
@@ -24,7 +24,7 @@ export async function clientIp(): Promise<string> {
  */
 export async function enforceRateLimit(...rules: Rule[]): Promise<void> {
   for (const rule of rules) {
-    const { data, error } = await supabaseServerClient.rpc("rate_limit_hit", {
+    const { data, error } = await supabaseAdminClient.rpc("rate_limit_hit", {
       p_key: rule.key,
       p_limit: rule.limit,
       p_window_seconds: rule.windowSeconds,

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { errorResponse, HttpError, readJson, requireString } from "@/libs/server/http";
-import { clientIp, enforceRateLimit, limits } from "@/libs/server/rateLimit";
+import { enforceRateLimit, limits } from "@/libs/server/rateLimit";
 import { createClient } from "@/libs/supabase/server";
 import AuthService from "@/services/auth";
 
