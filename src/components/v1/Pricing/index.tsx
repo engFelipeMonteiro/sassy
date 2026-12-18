@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 
-import { HAS_FREE_TRIAL } from '@/constants/has-free-trial';
 import { useI18n } from '@/contexts/i18nContext';
 import { useCheckout } from '@/hooks/useCheckout';
 import { useFetchPlans } from '@/hooks/useFetchPlans';
@@ -32,13 +31,6 @@ export default function Pricing({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
             <h2 className="text-4xl font-extrabold text-gray-900">{translate('components.pricing.title')}</h2>
             <p className="mt-4 text-lg text-gray-600">{translate('components.pricing.description')}</p>
-
-            {HAS_FREE_TRIAL && (
-                <div className="mt-4 bg-indigo-100 p-4 rounded-md text-gray-800">
-                    <p className="text-lg font-bold">{translate('components.pricing.trial.title')} {HAS_FREE_TRIAL}!</p>
-                    <p>{translate('components.pricing.trial.description')}</p>
-                </div>
-            )}
 
             <Toggle
                 labels={{

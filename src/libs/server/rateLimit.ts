@@ -107,5 +107,6 @@ export const limits = {
   trialUser: (userId: string): Rule => ({ key: `trial:user:${userId}`, limit: 10, windowSeconds: HOUR }),
   trialOrg: (orgId: string): Rule => ({ key: `trial:org:${orgId}`, limit: 5, windowSeconds: HOUR }),
   createOrgUser: (userId: string): Rule => ({ key: `org-create:user:${userId}`, limit: 5, windowSeconds: HOUR }),
+  inviteUser: (userId: string): Rule => ({ key: `org-invite:user:${userId}`, limit: 20, windowSeconds: HOUR }),
   consentUser: (userId: string): Rule => ({ key: `consent:user:${userId}`, limit: 10, windowSeconds: 10 * MIN }),
 };
