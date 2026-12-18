@@ -6,8 +6,15 @@ import { HttpError } from "@/libs/server/http";
 import { supabaseAdminClient } from "@/libs/supabase/admin";
 import BillingRepository, { DomainOutboxInput } from "@/services/billing";
 
+import { AsaasGateway } from "./asaas";
 import { dispatchOutboxBatch } from "./outbox";
-import { BillingProviderId, NormalizedEvent, NormalizedSubscription, PaymentGateway } from "./types";
+import {
+  BillingProviderId,
+  CatalogPrice,
+  NormalizedEvent,
+  NormalizedSubscription,
+  PaymentGateway,
+} from "./types";
 
 import { getPaymentGateway } from "./index";
 
@@ -55,7 +62,7 @@ export function extractPlanPriceIdFromExternalReference(ref: string | null | und
 /**
  * Resolves `planId` and `planPriceId` according to BIL-GW-01 priority:
  * 1. `plan_prices` match on `externalPriceId` (including grandfathered inactive rows)
- * 2. Local `subscriptions.plan_price_id` (preserves Asaas changePlan updates)
+ * 2. Local `subscriptions.plan_price_id` (plus scheduled downgrade promotion on new cycle)
  * 3. `planPriceId` parsed from metadata/externalReference and verified against `plan_prices`
  * 4. Validated `sub.planId` against `public.plans`
  */
@@ -64,7 +71,11 @@ async function resolveCatalogIdentifiers(
   providerId: BillingProviderId,
   sub: NormalizedSubscription,
   eventExternalReference: string | null
-): Promise<{ planId: string; planPriceId: string | null } | null> {
+): Promise<{
+  planId: string;
+  planPriceId: string | null;
+  scheduledPlanPriceId?: string | null;
+} | null> {
   if (sub.externalPriceId) {
     const byExternal = await repo.findCatalogPriceByExternalId(providerId, sub.externalPriceId);
     if (byExternal) {
@@ -73,6 +84,24 @@ async function resolveCatalogIdentifiers(
   }
 
   const existing = await repo.findSubscriptionByExternalId(providerId, sub.externalId);
+  if (existing?.scheduled_plan_price_id && sub.status === "active") {
+    const prevEndMs = existing.current_period_end ? Date.parse(existing.current_period_end) : 0;
+    const newStartMs = sub.currentPeriodStart ? Date.parse(sub.currentPeriodStart) : 0;
+    const rolledToNextCycle = prevEndMs > 0 && (newStartMs >= prevEndMs || Date.now() >= prevEndMs);
+    if (rolledToNextCycle) {
+      const scheduledPrice = await repo.getCatalogPriceById(existing.scheduled_plan_price_id, {
+        activeOnly: false,
+      });
+      if (scheduledPrice && scheduledPrice.provider === providerId) {
+        return {
+          planId: scheduledPrice.planId,
+          planPriceId: scheduledPrice.id,
+          scheduledPlanPriceId: null,
+        };
+      }
+    }
+  }
+
   if (existing?.plan_price_id) {
     const localPrice = await repo.getCatalogPriceById(existing.plan_price_id, { activeOnly: false });
     if (localPrice && localPrice.provider === providerId) {
@@ -104,6 +133,7 @@ function toStoredEnvelope(event: NormalizedEvent): Record<string, unknown> {
     customerId: event.customerId,
     externalReference: event.externalReference,
     isActivation: event.isActivation,
+    paymentId: event.paymentId ?? null,
     rawPayload: event.rawPayload,
   };
 }
@@ -111,6 +141,15 @@ function toStoredEnvelope(event: NormalizedEvent): Record<string, unknown> {
 export type ProcessClaimedEventResult = {
   outcome: "processed" | "failed" | "dead_letter";
   reason?: string;
+};
+
+type UpgradeFinalizer = {
+  finalizePaidUpgrade(input: {
+    paymentId: string;
+    orgId: string;
+    externalSubscriptionId: string;
+    newPrice: CatalogPrice;
+  }): Promise<boolean>;
 };
 
 export async function processClaimedBillingEvent(input: {
@@ -151,6 +190,54 @@ export async function processClaimedBillingEvent(input: {
   };
 
   try {
+    // Handle paid ad-hoc prorated upgrade before syncing subscription snapshot (Decision 1A).
+    if (
+      providerId === "asaas" &&
+      event.externalReference?.startsWith("upgrade:") &&
+      event.isActivation &&
+      event.paymentId
+    ) {
+      const parts = event.externalReference.split(":");
+      const refOrgId = parts[1];
+      const refSubId = parts[2];
+      const refPriceId = parts[3];
+
+      if (!refOrgId || !refSubId || !refPriceId || !UUID_REGEX.test(refOrgId) || !UUID_REGEX.test(refPriceId)) {
+        return await markFailed("MALFORMED_UPGRADE_EXTERNAL_REFERENCE", true);
+      }
+
+      const customerOrgId = event.customerId
+        ? await repo.findOrgByCustomer(providerId, event.customerId)
+        : refOrgId;
+
+      if (!customerOrgId) {
+        return await markFailed(`ORG_NOT_FOUND_FOR_CUSTOMER:${event.customerId ?? "unknown"}`);
+      }
+
+      if (customerOrgId.toLowerCase() !== refOrgId.toLowerCase()) {
+        return await markFailed("EXTERNAL_REFERENCE_ORG_MISMATCH", true);
+      }
+
+      const upgradePrice = await repo.getCatalogPriceById(refPriceId, { activeOnly: false });
+      if (!upgradePrice) {
+        return await markFailed(`UNKNOWN_UPGRADE_PRICE:${refPriceId}`);
+      }
+
+      if (gateway instanceof AsaasGateway || "finalizePaidUpgrade" in gateway) {
+        const finalized = await (gateway as unknown as UpgradeFinalizer).finalizePaidUpgrade({
+          paymentId: event.paymentId,
+          orgId: customerOrgId,
+          externalSubscriptionId: refSubId,
+          newPrice: upgradePrice,
+        });
+        if (!finalized) {
+          return await markFailed(`UPGRADE_PAYMENT_NOT_PAID:${event.paymentId}`);
+        }
+      }
+
+      event.subscriptionId = event.subscriptionId ?? refSubId;
+    }
+
     if (!event.subscriptionId) {
       await repo.completeBillingEvent(providerId, event.externalEventId);
       return { outcome: "processed" };
@@ -219,6 +306,9 @@ export async function processClaimedBillingEvent(input: {
         ...sub,
         planId: resolvedPlan.planId,
         planPriceId: resolvedPlan.planPriceId,
+        ...(resolvedPlan.scheduledPlanPriceId !== undefined
+          ? { scheduledPlanPriceId: resolvedPlan.scheduledPlanPriceId }
+          : {}),
       },
       outbox
     );
@@ -227,8 +317,10 @@ export async function processClaimedBillingEvent(input: {
     return { outcome: "processed" };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unhandled webhook processing error";
-    const isMismatch = message.includes("SUBSCRIPTION_ORG_MISMATCH");
-    return await markFailed(message, isMismatch);
+    const isPermanent =
+      message.includes("SUBSCRIPTION_ORG_MISMATCH") ||
+      message.includes("EXTERNAL_REFERENCE_ORG_MISMATCH");
+    return await markFailed(message, isPermanent);
   }
 }
 
@@ -330,6 +422,7 @@ export async function retryFailedBillingEvents(
       externalReference:
         typeof envelope.externalReference === "string" ? envelope.externalReference : null,
       isActivation: Boolean(envelope.isActivation),
+      paymentId: typeof envelope.paymentId === "string" ? envelope.paymentId : null,
       rawPayload:
         typeof envelope.rawPayload === "object" && envelope.rawPayload !== null
           ? (envelope.rawPayload as Record<string, unknown>)

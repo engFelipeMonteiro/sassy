@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { checkAsaasWebhookHealth } from "@/libs/server/billing/asaasMonitor";
 import { dispatchOutboxBatch } from "@/libs/server/billing/outbox";
 import { retryFailedBillingEvents } from "@/libs/server/billing/webhook";
 import { requireCronSecret } from "@/libs/server/cronAuth";
@@ -13,6 +14,10 @@ export async function POST(request: NextRequest) {
 
     const repo = new BillingRepository(supabaseAdminClient);
     const webhookRetry = await retryFailedBillingEvents({ limit: 25 }, { repo, supabase: supabaseAdminClient });
+    const asaasHealth = await checkAsaasWebhookHealth({ supabase: supabaseAdminClient }).catch((err) => {
+      console.error("[cron:process-billing] asaas webhook check failed", err);
+      return null;
+    });
     const outbox = await dispatchOutboxBatch({ limit: 25 }, { repo, supabase: supabaseAdminClient });
     const metrics = await repo.getOperationalMetrics();
 
@@ -20,6 +25,7 @@ export async function POST(request: NextRequest) {
       {
         webhookRetry,
         outbox,
+        asaasHealth,
         metrics,
       },
       { status: 200 }

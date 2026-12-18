@@ -6,6 +6,7 @@ import { HttpError } from "@/libs/server/http";
 
 import {
   CatalogPrice,
+  ChangePlanResult,
   GatewayCapabilities,
   NormalizedEvent,
   NormalizedSubscription,
@@ -174,7 +175,11 @@ export class StripeGateway implements PaymentGateway {
     await this.stripe.subscriptions.update(externalId, { cancel_at_period_end: false });
   }
 
-  async changePlan(externalId: string, newPrice: CatalogPrice, orgId: string): Promise<void> {
+  async changePlan(
+    externalId: string,
+    newPrice: CatalogPrice,
+    orgId: string
+  ): Promise<ChangePlanResult> {
     if (!newPrice.externalPriceId) {
       throw new HttpError(500, "Target catalog price is missing Stripe external_price_id");
     }
@@ -189,6 +194,8 @@ export class StripeGateway implements PaymentGateway {
       proration_behavior: "create_prorations",
       metadata: { orgId, planId: newPrice.planId, planPriceId: newPrice.id },
     });
+
+    return { status: "applied", invoiceUrl: null };
   }
 
   async createPortal({ customerId, returnUrl }: { customerId: string; returnUrl: string }) {

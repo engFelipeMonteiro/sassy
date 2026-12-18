@@ -8,6 +8,9 @@ export type SubscriptionRecord = {
   external_subscription_id: string;
   external_price_id: string | null;
   plan_price_id?: string | null;
+  scheduled_plan_price_id?: string | null;
+  pending_upgrade_payment_id?: string | null;
+  pending_upgrade_price_id?: string | null;
   plan: string;
   status: string;
   current_period_start: string | null;
@@ -16,8 +19,22 @@ export type SubscriptionRecord = {
   past_due_since: string | null;
   pending_invoice_url?: string | null;
   inactivation_reason?: "dunning" | "user_cancel" | null;
+  created_at?: string;
   updated_at: string;
   plans?: { tier_rank?: number | null } | { tier_rank?: number | null }[] | null;
+};
+
+export type OrgBillingProfileRecord = {
+  org_id: string;
+  tax_id: string;
+  tax_id_type: "cpf" | "cnpj";
+  updated_by: string | null;
+  updated_at: string;
+};
+
+export type BillingSettingsRecord = {
+  past_due_grace_days: number;
+  incomplete_ttl_days: number;
 };
 
 export type BeginCheckoutAttemptResult = {
@@ -124,6 +141,9 @@ function mapCatalogPrice(row: RawPlanPriceRow): CatalogPrice | null {
   };
 }
 
+const SUBSCRIPTION_SELECT_COLS =
+  "org_id, provider, external_subscription_id, external_price_id, plan_price_id, scheduled_plan_price_id, pending_upgrade_payment_id, pending_upgrade_price_id, plan, status, current_period_start, current_period_end, cancel_at_period_end, past_due_since, pending_invoice_url, inactivation_reason, created_at, updated_at";
+
 /**
  * DB access for billing, versioned catalog, checkout concurrency locks,
  * webhook event claim state machine and domain outbox.
@@ -134,9 +154,7 @@ export default class BillingRepository {
   async getLatestSubscription(orgId: string): Promise<SubscriptionRecord | null> {
     const { data, error } = await this.supabase
       .from("subscriptions")
-      .select(
-        "org_id, provider, external_subscription_id, external_price_id, plan_price_id, plan, status, current_period_start, current_period_end, cancel_at_period_end, past_due_since, pending_invoice_url, inactivation_reason, updated_at, plans(tier_rank)"
-      )
+      .select(`${SUBSCRIPTION_SELECT_COLS}, plans(tier_rank)`)
       .eq("org_id", orgId)
       .order("updated_at", { ascending: false });
     if (error) throw error;
@@ -164,11 +182,21 @@ export default class BillingRepository {
   ): Promise<SubscriptionRecord | null> {
     const { data, error } = await this.supabase
       .from("subscriptions")
-      .select(
-        "org_id, provider, external_subscription_id, external_price_id, plan_price_id, plan, status, current_period_start, current_period_end, cancel_at_period_end, past_due_since, pending_invoice_url, inactivation_reason, updated_at"
-      )
+      .select(SUBSCRIPTION_SELECT_COLS)
       .eq("provider", provider)
       .eq("external_subscription_id", externalSubscriptionId)
+      .maybeSingle();
+    if (error) throw error;
+    return (data as SubscriptionRecord | null) ?? null;
+  }
+
+  async findSubscriptionByUpgradePaymentId(
+    paymentId: string
+  ): Promise<SubscriptionRecord | null> {
+    const { data, error } = await this.supabase
+      .from("subscriptions")
+      .select(SUBSCRIPTION_SELECT_COLS)
+      .eq("pending_upgrade_payment_id", paymentId)
       .maybeSingle();
     if (error) throw error;
     return (data as SubscriptionRecord | null) ?? null;
@@ -177,13 +205,75 @@ export default class BillingRepository {
   async listNonTerminalSubscriptions(): Promise<SubscriptionRecord[]> {
     const { data, error } = await this.supabase
       .from("subscriptions")
-      .select(
-        "org_id, provider, external_subscription_id, external_price_id, plan_price_id, plan, status, current_period_start, current_period_end, cancel_at_period_end, past_due_since, pending_invoice_url, inactivation_reason, updated_at"
-      )
+      .select(SUBSCRIPTION_SELECT_COLS)
       .in("status", ["incomplete", "active", "past_due", "paused"])
       .order("updated_at", { ascending: true });
     if (error) throw error;
     return (data ?? []) as SubscriptionRecord[];
+  }
+
+  async updateSubscriptionFields(
+    provider: BillingProviderId,
+    externalSubscriptionId: string,
+    fields: Partial<{
+      plan: string;
+      plan_price_id: string | null;
+      scheduled_plan_price_id: string | null;
+      pending_upgrade_payment_id: string | null;
+      pending_upgrade_price_id: string | null;
+      pending_invoice_url: string | null;
+      inactivation_reason: "dunning" | "user_cancel" | null;
+      status: string;
+    }>
+  ): Promise<void> {
+    const { error } = await this.supabase
+      .from("subscriptions")
+      .update({ ...fields, updated_at: new Date().toISOString() })
+      .eq("provider", provider)
+      .eq("external_subscription_id", externalSubscriptionId);
+    if (error) throw error;
+  }
+
+  async getBillingSettings(): Promise<BillingSettingsRecord> {
+    const { data, error } = await this.supabase
+      .from("billing_settings")
+      .select("past_due_grace_days, incomplete_ttl_days")
+      .eq("id", true)
+      .maybeSingle();
+    if (error) throw error;
+    return {
+      past_due_grace_days: data?.past_due_grace_days ?? 7,
+      incomplete_ttl_days: data?.incomplete_ttl_days ?? 7,
+    };
+  }
+
+  async getOrgBillingProfile(orgId: string): Promise<OrgBillingProfileRecord | null> {
+    const { data, error } = await this.supabase
+      .from("org_billing_profiles")
+      .select("org_id, tax_id, tax_id_type, updated_by, updated_at")
+      .eq("org_id", orgId)
+      .maybeSingle();
+    if (error) throw error;
+    return (data as OrgBillingProfileRecord | null) ?? null;
+  }
+
+  async upsertOrgBillingProfile(
+    orgId: string,
+    taxId: string,
+    taxIdType: "cpf" | "cnpj",
+    updatedBy: string
+  ): Promise<void> {
+    const { error } = await this.supabase.from("org_billing_profiles").upsert(
+      {
+        org_id: orgId,
+        tax_id: taxId,
+        tax_id_type: taxIdType,
+        updated_by: updatedBy,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "org_id" }
+    );
+    if (error) throw error;
   }
 
   async listActiveCatalogPrices(provider: BillingProviderId, currency?: string): Promise<CatalogPrice[]> {
@@ -419,6 +509,15 @@ export default class BillingRepository {
 
     if (sub.inactivationReason !== undefined) {
       snapshot.inactivation_reason = sub.inactivationReason;
+    }
+    if (sub.scheduledPlanPriceId !== undefined) {
+      snapshot.scheduled_plan_price_id = sub.scheduledPlanPriceId;
+    }
+    if (sub.pendingUpgradePaymentId !== undefined) {
+      snapshot.pending_upgrade_payment_id = sub.pendingUpgradePaymentId;
+    }
+    if (sub.pendingUpgradePriceId !== undefined) {
+      snapshot.pending_upgrade_price_id = sub.pendingUpgradePriceId;
     }
 
     const { error } = await this.supabase.rpc("apply_subscription_snapshot", {

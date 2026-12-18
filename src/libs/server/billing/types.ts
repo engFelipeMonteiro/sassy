@@ -48,6 +48,7 @@ export type NormalizedEvent = {
   customerId: string | null;
   externalReference: string | null;
   isActivation: boolean;
+  paymentId?: string | null;
   rawPayload: Record<string, unknown>;
 };
 
@@ -63,11 +64,19 @@ export type NormalizedSubscription = {
   cancelAtPeriodEnd: boolean;
   pendingInvoiceUrl: string | null;
   inactivationReason?: "dunning" | "user_cancel" | null;
+  scheduledPlanPriceId?: string | null;
+  pendingUpgradePaymentId?: string | null;
+  pendingUpgradePriceId?: string | null;
 };
 
 export type StartSubscriptionResult =
   | { kind: "redirect"; url: string; externalRef: string }
   | { kind: "pending_invoice"; externalSubscriptionId: string; invoiceUrl: string };
+
+export type ChangePlanResult = {
+  status: "applied" | "scheduled" | "pending_upgrade_payment";
+  invoiceUrl: string | null;
+};
 
 export type StartSubscriptionInput = {
   orgId: string;
@@ -78,6 +87,7 @@ export type StartSubscriptionInput = {
   cancelUrl: string;
   previousExternalRef?: string | null;
   trialEndsAt?: string | null;
+  overrideNextDueDate?: string | null;
 };
 
 export interface PaymentGateway {
@@ -91,13 +101,15 @@ export interface PaymentGateway {
     taxId?: string | null;
   }): Promise<string>;
 
+  updateCustomerTaxId?(customerId: string, taxId: string): Promise<void>;
+
   startSubscription(input: StartSubscriptionInput): Promise<StartSubscriptionResult>;
 
   cancelSubscription(externalId: string, opts: { atPeriodEnd: boolean }): Promise<void>;
 
   resumeSubscription?(externalId: string): Promise<void>;
 
-  changePlan(externalId: string, newPrice: CatalogPrice, orgId: string): Promise<void>;
+  changePlan(externalId: string, newPrice: CatalogPrice, orgId: string): Promise<ChangePlanResult>;
 
   createPortal?(input: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
 

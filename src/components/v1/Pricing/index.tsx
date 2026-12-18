@@ -14,9 +14,14 @@ import Toggle from '../Toggle';
 export type PricingProps = {
     selectedOption: 'preview' | 'free' | 'starter' | 'creator' | 'pro';
     hasFreeplan?: boolean;
+    canChangePlanInApp?: boolean;
 };
 
-export default function Pricing({ selectedOption, hasFreeplan = true }: PricingProps) {
+export default function Pricing({
+    selectedOption,
+    hasFreeplan = true,
+    canChangePlanInApp = false,
+}: PricingProps) {
     const { translate } = useI18n();
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const { plans } = useFetchPlans(hasFreeplan, setIsLoading);
@@ -59,7 +64,14 @@ export default function Pricing({ selectedOption, hasFreeplan = true }: PricingP
                                 isAnnual={isAnnual}
                                 isSelected={isSelected}
                                 isMostPopular={isMostPopular}
-                                handle={() => handleCheckout({ plan, isAnnual, setIsLoading })}
+                                handle={() =>
+                                    handleCheckout({
+                                        plan,
+                                        isAnnual,
+                                        setIsLoading,
+                                        usePlanChange: canChangePlanInApp,
+                                    })
+                                }
                             />
                         );
                     })}

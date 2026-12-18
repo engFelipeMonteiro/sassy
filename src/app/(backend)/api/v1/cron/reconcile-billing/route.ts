@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { checkAsaasWebhookHealth } from "@/libs/server/billing/asaasMonitor";
 import { runBillingReconciliation } from "@/libs/server/billing/reconcile";
 import { requireCronSecret } from "@/libs/server/cronAuth";
 import { errorResponse } from "@/libs/server/http";
@@ -11,10 +12,14 @@ export async function POST(request: NextRequest) {
     requireCronSecret(request);
 
     const repo = new BillingRepository(supabaseAdminClient);
-    const result = await runBillingReconciliation({ repo, supabase: supabaseAdminClient });
+    const reconcile = await runBillingReconciliation({ repo, supabase: supabaseAdminClient });
+    const asaasHealth = await checkAsaasWebhookHealth({ supabase: supabaseAdminClient }).catch((err) => {
+      console.error("[cron:reconcile-billing] asaas webhook check failed", err);
+      return null;
+    });
     const metrics = await repo.getOperationalMetrics();
 
-    return NextResponse.json({ reconcile: result, metrics }, { status: 200 });
+    return NextResponse.json({ reconcile, asaasHealth, metrics }, { status: 200 });
   } catch (error) {
     return errorResponse(error, "cron:reconcile-billing");
   }

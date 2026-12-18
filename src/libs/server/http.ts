@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 
 export class HttpError extends Error {
-  constructor(public status: number, public publicMessage: string) {
+  constructor(
+    public status: number,
+    public publicMessage: string,
+    public code?: string
+  ) {
     super(publicMessage);
   }
 }
@@ -12,7 +16,13 @@ export class HttpError extends Error {
  */
 export function errorResponse(error: unknown, context = "api"): NextResponse {
   if (error instanceof HttpError) {
-    return NextResponse.json({ error: error.publicMessage }, { status: error.status });
+    return NextResponse.json(
+      {
+        error: error.publicMessage,
+        ...(error.code ? { code: error.code } : {}),
+      },
+      { status: error.status }
+    );
   }
   console.error(`[${context}]`, error);
   return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });

@@ -1,11 +1,12 @@
+import { AsaasGateway } from "./asaas";
 import { StripeGateway } from "./stripe";
 import { BillingProviderId, PaymentGateway } from "./types";
 
 export * from "./types";
 
-const factories: Record<BillingProviderId, (() => PaymentGateway) | undefined> = {
+const factories: Record<BillingProviderId, () => PaymentGateway> = {
   stripe: () => new StripeGateway(),
-  asaas: undefined, // Implemented in Phase 4 (AsaasGateway)
+  asaas: () => new AsaasGateway(),
 };
 
 const cache = new Map<BillingProviderId, PaymentGateway>();

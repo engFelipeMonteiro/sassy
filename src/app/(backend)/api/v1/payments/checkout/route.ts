@@ -12,7 +12,7 @@ const VALID_PAYMENT_METHODS: readonly PaymentMethod[] = ["card", "pix", "boleto"
 
 /**
  * Body: { planPriceId, paymentMethod? } (`priceId` accepted as alias for `planPriceId`).
- * Org, plan, customer, active-subscription lock, and redirect URLs are all resolved server-side.
+ * Org, plan, customer, active-subscription lock, taxId requirement, and redirect URLs are resolved server-side.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -52,6 +52,16 @@ export async function POST(request: NextRequest) {
       throw new HttpError(400, "Invalid or inactive planPriceId");
     }
 
+    // Read taxId strictly from org_billing_profiles (never from organizations.cnpj; DOM-ORG-01.2).
+    const billingProfile = await repo.getOrgBillingProfile(org.id);
+    if (gateway.capabilities.requiresTaxId && !billingProfile) {
+      throw new HttpError(
+        422,
+        "Billing CPF/CNPJ is required before subscribing.",
+        "TAX_ID_REQUIRED"
+      );
+    }
+
     const attempt = await repo.beginCheckoutAttempt(org.id, gateway.id, price.id);
     if (attempt.status === "already_subscribed") {
       throw new HttpError(409, "Organization already has an active subscription.");
@@ -69,8 +79,17 @@ export async function POST(request: NextRequest) {
           orgId: org.id,
           name: org.name,
           email: user.email,
+          taxId: billingProfile?.tax_id ?? null,
         });
         customerId = await repo.saveCustomerId(org.id, gateway.id, created);
+      }
+
+      let previousExternalRef = attempt.previous_external_ref;
+      if (!previousExternalRef) {
+        const latest = await repo.getLatestSubscription(org.id);
+        if (latest?.provider === gateway.id && latest.status === "incomplete") {
+          previousExternalRef = latest.external_subscription_id;
+        }
       }
 
       const baseUrl = process.env.NEXT_PUBLIC_PROJECT_URL;
@@ -83,7 +102,7 @@ export async function POST(request: NextRequest) {
         paymentMethod,
         successUrl: `${baseUrl}/payments?status=success`,
         cancelUrl: `${baseUrl}/payments?status=cancel`,
-        previousExternalRef: attempt.previous_external_ref,
+        previousExternalRef,
         trialEndsAt: org.trialEndsAt,
       });
 
