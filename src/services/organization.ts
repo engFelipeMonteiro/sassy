@@ -1,5 +1,7 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 
+import { AppPlan } from "@/libs/server/plans";
+
 export type OrgRole = "owner" | "admin" | "member";
 
 export type ActiveOrg = {
@@ -7,6 +9,8 @@ export type ActiveOrg = {
   name: string;
   isPersonal: boolean;
   role: OrgRole;
+  cnpj: string | null;
+  trialEndsAt: string | null;
 };
 
 export const ACTIVE_ORG_COOKIE = "active_org";
@@ -21,7 +25,7 @@ export default class OrganizationService {
   async listForUser(userId: string): Promise<ActiveOrg[]> {
     const { data, error } = await this.supabase
       .from("memberships")
-      .select("role, organizations!inner(id, name, is_personal)")
+      .select("role, organizations!inner(id, name, is_personal, cnpj, trial_ends_at)")
       .eq("user_id", userId)
       .order("created_at", { ascending: true });
 
@@ -30,7 +34,14 @@ export default class OrganizationService {
     return (data ?? []).map((row) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const org = row.organizations as any;
-      return { id: org.id, name: org.name, isPersonal: org.is_personal, role: row.role as OrgRole };
+      return {
+        id: org.id,
+        name: org.name,
+        isPersonal: org.is_personal,
+        role: row.role as OrgRole,
+        cnpj: org.cnpj ?? null,
+        trialEndsAt: org.trial_ends_at ?? null,
+      };
     });
   }
 
@@ -49,9 +60,10 @@ export default class OrganizationService {
     );
   }
 
-  async getPlan(orgId: string): Promise<string> {
+  /** org_plan() itself rejects callers who are not members of the org. */
+  async getPlan(orgId: string): Promise<AppPlan> {
     const { data, error } = await this.supabase.rpc("org_plan", { p_org_id: orgId });
     if (error) throw error;
-    return (data as string) || "free";
+    return ((data as string) || "expired") as AppPlan;
   }
 }

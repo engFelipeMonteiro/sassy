@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import ManageBilling from "@/components/v1/ManageBilling";
 import PricingSection from "@/components/v1/Pricing";
+import TrialActivation from "@/components/v1/TrialActivation";
 import { getRequestContext } from "@/libs/server/context";
 import { capitalize } from "@/utils/capitalize";
 import { loadTranslationsSSR } from "@/utils/loadTranslationsSSR";
@@ -10,7 +11,9 @@ export default async function Subscription() {
   const { translate } = await loadTranslationsSSR();
   const ctx = await getRequestContext();
   if (!ctx) redirect("/signin");
-  const plan = ctx.plan as "free" | "starter" | "creator" | "pro";
+  const plan = ctx.plan;
+  const paidPlan = plan === "trial" || plan === "expired" ? null : plan;
+  const isPaid = paidPlan !== null;
   const canManageBilling = ctx.org.role === "owner" || ctx.org.role === "admin";
 
   const currentPlanText = translate("pages.subscription.plan.description");
@@ -31,11 +34,17 @@ export default async function Subscription() {
                 </p>
               </div>
             </div>
-            {plan !== "free" && canManageBilling && <ManageBilling />}
+            {isPaid && canManageBilling && <ManageBilling />}
+            {!isPaid && canManageBilling && (
+              <TrialActivation
+                status={plan === "trial" ? "active" : ctx.org.trialEndsAt ? "used" : "available"}
+                trialEndsAt={ctx.org.trialEndsAt}
+              />
+            )}
           </div>
         </div>
         <div className="mt-12">
-          <PricingSection selectedOption={plan} />
+          <PricingSection selectedOption={paidPlan ?? "preview"} hasFreeplan={false} />
         </div>
       </div>
     </div>

@@ -60,14 +60,16 @@ src/
 
 Run `supabase/migrations/20261217000000_orgs_memberships_subscriptions.sql` (or `supabase db push`). It creates:
 
-- `organizations`: the billing entity (holds `stripe_customer_id`). A personal org is created automatically on signup.
+- `organizations`: the tenant and billing entity. A personal org is created automatically on signup.
 - `memberships`: user ↔ org with role `owner | admin | member`.
-- `subscriptions`: one per Stripe subscription, linked to an org. Written **only** by the webhook.
-- `stripe_events`: webhook idempotency.
+- `billing_customers` / `subscriptions` / `billing_events`: **provider-agnostic** billing (Stripe today, Asaas-ready). Written **only** by the server.
+- `trial_claims`: 7-day trial counted from org creation, **one per CNPJ** (validated against BrasilAPI). After the trial with no subscription the plan is `expired` — there is no free-forever plan.
 
 > **Row Level Security is ENABLED on every table.** Never disable it: the publishable key is public, so RLS is what isolates tenants. Every new business table must have an `org_id` and the policy template at the end of the migration.
 
 Rate limiting: `supabase/migrations/20261217010000_rate_limits.sql` adds a Postgres-based limiter used by the auth and billing routes. Tune the limits in `src/libs/server/rateLimit.ts`.
+
+Billing provider: set `BILLING_PROVIDER` (default `stripe`). To add Asaas or others, see `docs/billing-providers.md`.
 
 Stripe setup: set `metadata.plan` (`starter`, `creator` or `pro`) on each product. The plan is always derived from the product on the server, never from the client.
 

@@ -1,7 +1,6 @@
 import { GetMeBridge } from "@/bridges/getMe";
 import { Plan } from "@/components/v1/Pricing/PlanCard";
 import { useToast } from "@/contexts/ToastContext";
-import PaymentService from "@/services/payment";
 
 export const useCheckout = () => {
   const { addToast } = useToast();
@@ -38,14 +37,13 @@ export const useCheckout = () => {
         body: JSON.stringify({ priceId }),
       });
 
-      const jsonResponse = await response.json();
-      const sessionId = jsonResponse.id;
-
-      if (!sessionId) {
+      const { url } = await response.json();
+      if (!response.ok || !url) {
         throw new Error("Error during payment checkout");
       }
 
-      await PaymentService.redirectToCheckout(sessionId);
+      // Provider-agnostic: the server returns the hosted checkout URL.
+      window.location.href = url;
     } catch (error) {
       console.error("Error during payment checkout:", error);
       addToast({

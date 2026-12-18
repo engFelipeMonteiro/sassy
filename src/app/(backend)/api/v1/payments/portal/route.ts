@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 
+import { getBillingProvider } from "@/libs/server/billing";
 import { requireContext } from "@/libs/server/context";
 import { errorResponse, HttpError } from "@/libs/server/http";
 import { enforceRateLimit, limits } from "@/libs/server/rateLimit";
-import { stripe } from "@/libs/stripe";
 import { supabaseServerClient } from "@/libs/supabase/server";
-import PaymentService from "@/services/payment";
-import SubscriptionService from "@/services/subscription";
+import BillingRepository from "@/services/billing";
 
 /** Only owners/admins of the active org can open its billing portal. */
 export async function POST() {
@@ -14,10 +13,19 @@ export async function POST() {
     const { user, org } = await requireContext(["owner", "admin"]);
     await enforceRateLimit(limits.billingUser(user.id));
 
-    const customerId = await new SubscriptionService(supabaseServerClient).getOrgStripeCustomerId(org.id);
+    const repo = new BillingRepository(supabaseServerClient);
+    const subscription = await repo.getLatestSubscription(org.id);
+    const provider = getBillingProvider(subscription?.provider);
+
+    const customerId = await repo.getCustomerId(org.id, provider.id);
     if (!customerId) throw new HttpError(404, "No billing account for this organization");
 
-    const portal = await new PaymentService(stripe).createBillingPortalSession(customerId);
+    const portal = await provider.createPortal({
+      customerId,
+      returnUrl: `${process.env.NEXT_PUBLIC_PROJECT_URL}/dashboard/subscription`,
+    });
+    if (!portal) throw new HttpError(501, "Billing portal not available for this provider");
+
     return NextResponse.json({ url: portal.url }, { status: 200 });
   } catch (error) {
     return errorResponse(error, "portal");

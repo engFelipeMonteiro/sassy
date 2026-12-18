@@ -1,28 +1,14 @@
-import Stripe from "stripe";
+import { PaidPlan } from "@/libs/server/billing/types";
 
-export const PAID_PLANS = ["starter", "creator", "pro"] as const;
-export type PaidPlan = (typeof PAID_PLANS)[number];
-export type Plan = PaidPlan | "free";
+/** What org_plan() returns. There is no free-forever plan. */
+export type AppPlan = PaidPlan | "trial" | "expired";
 
-function isPaidPlan(value: unknown): value is PaidPlan {
-  return typeof value === "string" && (PAID_PLANS as readonly string[]).includes(value);
-}
+/** Feature tier unlocked during the trial. */
+export const TRIAL_ACCESS_TIER: PaidPlan = "pro";
 
-/**
- * The plan is ALWAYS derived from the Stripe product on the server,
- * never from anything the client sends.
- *
- * Preferred: set `metadata.plan = starter|creator|pro` on the Stripe product.
- * Fallback: product name in the format "Sassy - Starter" (legacy convention).
- */
-export function resolvePlanFromProduct(product: Stripe.Product | string | Stripe.DeletedProduct | null): PaidPlan | null {
-  if (!product || typeof product === "string" || product.deleted) return null;
-
-  const fromMetadata = product.metadata?.plan?.toLowerCase();
-  if (isPaidPlan(fromMetadata)) return fromMetadata;
-
-  const fromName = product.name.split(" - ")[1]?.toLowerCase();
-  if (isPaidPlan(fromName)) return fromName;
-
-  return null;
+/** Tier used for UI feature gating ("free" = base features only). */
+export function accessTier(plan: AppPlan): "free" | PaidPlan {
+  if (plan === "trial") return TRIAL_ACCESS_TIER;
+  if (plan === "expired") return "free";
+  return plan;
 }

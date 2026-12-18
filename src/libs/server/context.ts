@@ -3,13 +3,14 @@ import { cookies } from "next/headers";
 import { User } from "@supabase/supabase-js";
 
 import { HttpError } from "@/libs/server/http";
+import { AppPlan } from "@/libs/server/plans";
 import { createClient } from "@/libs/supabase/server";
 import OrganizationService, { ACTIVE_ORG_COOKIE, ActiveOrg, OrgRole } from "@/services/organization";
 
 export type RequestContext = {
   user: User;
   org: ActiveOrg;
-  plan: string;
+  plan: AppPlan;
 };
 
 /**

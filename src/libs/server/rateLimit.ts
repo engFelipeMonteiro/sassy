@@ -54,4 +54,6 @@ export const limits = {
   passwordUser: (userId: string): Rule => ({ key: `newpwd:user:${userId}`, limit: 5, windowSeconds: HOUR }),
   oauthIp: (ip: string): Rule => ({ key: `oauth:ip:${ip}`, limit: 30, windowSeconds: 10 * MIN }),
   billingUser: (userId: string): Rule => ({ key: `billing:user:${userId}`, limit: 10, windowSeconds: 10 * MIN }),
+  trialUser: (userId: string): Rule => ({ key: `trial:user:${userId}`, limit: 10, windowSeconds: HOUR }),
+  trialOrg: (orgId: string): Rule => ({ key: `trial:org:${orgId}`, limit: 5, windowSeconds: HOUR }),
 };
