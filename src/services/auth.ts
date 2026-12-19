@@ -30,11 +30,9 @@ export default class AuthService {
     }
 
     async signIn(email: string, password: string): Promise<User | null> {
+        // No automatic resend on failure: it enabled email spam and account enumeration.
         const { data, error } = await this.supabase.auth.signInWithPassword({ email, password });
-        if (error) {
-            await this.resendEmail(email);
-            throw error;
-        }
+        this.handleError(error);
         return data.user;
     }
 

@@ -9,16 +9,11 @@ import { useI18n } from "@/contexts/i18nContext";
 import ButtonComponent from "./Button";
 
 export async function handleManageBilling(
-  redirect: (url: string) => void,
-  accessToken: string
+  redirect: (url: string) => void
 ): Promise<void> {
   try {
-    const response = await fetch("/api/v1/payments/portal", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    });
+    // Auth via the httpOnly session cookie; no token is exposed to JS.
+    const response = await fetch("/api/v1/payments/portal", { method: "POST" });
 
     if (!response.ok) {
       throw new Error("Failed to create billing portal session.");
@@ -31,11 +26,7 @@ export async function handleManageBilling(
   }
 }
 
-type Props = {
-  accessToken: string;
-};
-
-export default function ManageBilling({ accessToken }: Props) {
+export default function ManageBilling() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const { translate } = useI18n("components.manage-billing");
@@ -51,7 +42,7 @@ export default function ManageBilling({ accessToken }: Props) {
         onClick={async () => {
           setIsLoading(true);
           try {
-            await handleManageBilling(router.push, accessToken);
+            await handleManageBilling(router.push);
           } catch (error) {
             console.error(error);
           } finally {

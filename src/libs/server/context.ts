@@ -1,0 +1,43 @@
+import { cookies } from "next/headers";
+
+import { User } from "@supabase/supabase-js";
+
+import { HttpError } from "@/libs/server/http";
+import { AppPlan } from "@/libs/server/plans";
+import { createClient } from "@/libs/supabase/server";
+import OrganizationService, { ACTIVE_ORG_COOKIE, ActiveOrg, OrgRole } from "@/services/organization";
+
+export type RequestContext = {
+  user: User;
+  org: ActiveOrg;
+  plan: AppPlan;
+};
+
+/**
+ * Single source of truth for "who is calling and on behalf of which org".
+ * Identity comes from the Supabase session cookie (validated with getUser,
+ * which hits the Auth server), never from the request body/query/headers.
+ */
+export async function getRequestContext(): Promise<RequestContext | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getUser();
+  const user = data?.user;
+  if (!user) return null;
+
+  const orgService = new OrganizationService(supabase);
+  const preferred = (await cookies()).get(ACTIVE_ORG_COOKIE)?.value ?? null;
+  const org = await orgService.resolveActive(user.id, preferred);
+  if (!org) return null;
+
+  const plan = await orgService.getPlan(org.id);
+  return { user, org, plan };
+}
+
+export async function requireContext(roles?: OrgRole[]): Promise<RequestContext> {
+  const ctx = await getRequestContext();
+  if (!ctx) throw new HttpError(401, "Not authenticated");
+  if (roles && !roles.includes(ctx.org.role)) {
+    throw new HttpError(403, "Insufficient permissions for this organization");
+  }
+  return ctx;
+}

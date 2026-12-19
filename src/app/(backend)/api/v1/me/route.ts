@@ -1,17 +1,26 @@
 import { NextResponse } from "next/server";
 
-import { createClient } from "@/libs/supabase/server";
-import AuthService from "@/services/auth";
+import { getRequestContext } from "@/libs/server/context";
+import { errorResponse } from "@/libs/server/http";
 
+/** Minimal profile of the caller + active org. Returns {} when anonymous. */
 export async function GET() {
   try {
-    const supabase = await createClient();
-    const authService = new AuthService(supabase);
+    const ctx = await getRequestContext();
+    if (!ctx) return NextResponse.json({}, { status: 200 });
 
-    const response = await authService.getUser();
-    return NextResponse.json({ ...response }, { status: 200 });
+    const { user, org, plan } = ctx;
+    return NextResponse.json(
+      {
+        id: user.id,
+        email: user.email,
+        user_metadata: { name: user.user_metadata?.name, avatar_url: user.user_metadata?.avatar_url },
+        org: { id: org.id, name: org.name, role: org.role, isPersonal: org.isPersonal },
+        plan,
+      },
+      { status: 200 }
+    );
   } catch (error) {
-    console.error(error);
-    return NextResponse.json({ error: error }, { status: 500 });
+    return errorResponse(error, "me");
   }
 }

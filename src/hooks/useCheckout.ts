@@ -1,9 +1,6 @@
 import { GetMeBridge } from "@/bridges/getMe";
 import { Plan } from "@/components/v1/Pricing/PlanCard";
-import { FIXED_CURRENCY } from "@/constants/fixed-currency";
-import { HAS_FREE_TRIAL } from "@/constants/has-free-trial";
 import { useToast } from "@/contexts/ToastContext";
-import PaymentService from "@/services/payment";
 
 export const useCheckout = () => {
   const { addToast } = useToast();
@@ -36,23 +33,17 @@ export const useCheckout = () => {
       const response = await fetch("/api/v1/payments/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          priceId,
-          plan: plan.id,
-          userId: auth.id,
-          hasFreeTrial: HAS_FREE_TRIAL,
-          currency: FIXED_CURRENCY,
-        }),
+        // Only the price is sent; org, plan and trial are resolved on the server.
+        body: JSON.stringify({ priceId }),
       });
 
-      const jsonResponse = await response.json();
-      const sessionId = jsonResponse.id;
-
-      if (!sessionId) {
+      const { url } = await response.json();
+      if (!response.ok || !url) {
         throw new Error("Error during payment checkout");
       }
 
-      await PaymentService.redirectToCheckout(sessionId);
+      // Provider-agnostic: the server returns the hosted checkout URL.
+      window.location.href = url;
     } catch (error) {
       console.error("Error during payment checkout:", error);
       addToast({

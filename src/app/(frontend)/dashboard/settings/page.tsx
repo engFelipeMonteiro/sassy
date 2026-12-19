@@ -1,16 +1,16 @@
-import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 
-import { GET as getMeHandler } from "@/app/(backend)/api/v1/me/route";
 import SettingsOptions from "@/components/v1/SettingsOptions";
+import { getRequestContext } from "@/libs/server/context";
 import { capitalize } from "@/utils/capitalize";
 import { loadTranslationsSSR } from "@/utils/loadTranslationsSSR";
 
 
 export default async function Settings() {
   const { translate } = await loadTranslationsSSR();
-  const getMeResponse = await getMeHandler();
-  const data = await getMeResponse.json();
-  const sharedData = JSON.parse((await headers()).get("x-shared-data") || "{}");
+  const ctx = await getRequestContext();
+  if (!ctx) redirect("/signin");
+  const data = ctx.user;
 
   return (
     <>
@@ -45,7 +45,7 @@ export default async function Settings() {
           </div>
 
           <SettingsOptions
-            currentPlan={capitalize(sharedData.plan)}
+            currentPlan={capitalize(ctx.plan)}
             userEmail={data?.email}
           />
         </div>

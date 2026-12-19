@@ -56,22 +56,22 @@ src/
 - **Supabase** is used for user authentication and real-time database management. The `subscriptions` table is created to store subscription-related data for each user.
 - **Stripe** is integrated to handle payment processing and subscription plan management.
 
-### SQL Script for Creating the `subscriptions` Table in Supabase:
+### Database schema (multi-tenant, RLS on)
 
-```sql
-CREATE TABLE subscriptions (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    stripe_subscription_id TEXT UNIQUE,
-    plan TEXT CHECK (plan IN ('free', 'starter', 'creator', 'pro')) NOT NULL DEFAULT 'free',
-    status TEXT CHECK (status IN ('active', 'canceled', 'past_due', 'incomplete', 'trialing')) NOT NULL DEFAULT 'active',
-    current_period_start TIMESTAMP WITH TIME ZONE,
-    current_period_end TIMESTAMP WITH TIME ZONE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-```
+Run `supabase/migrations/20261217000000_orgs_memberships_subscriptions.sql` (or `supabase db push`). It creates:
 
-> **Note:** Since subscription data is sensitive, ensure that **Row Level Security (RLS)** is disabled for the `subscriptions` table.
+- `organizations`: the tenant and billing entity. A personal org is created automatically on signup.
+- `memberships`: user ↔ org with role `owner | admin | member`.
+- `billing_customers` / `subscriptions` / `billing_events`: **provider-agnostic** billing (Stripe today, Asaas-ready). Written **only** by the server.
+- `trial_claims`: 7-day trial counted from org creation, **one per CNPJ** (validated against BrasilAPI). After the trial with no subscription the plan is `expired` — there is no free-forever plan.
+
+> **Row Level Security is ENABLED on every table.** Never disable it: the publishable key is public, so RLS is what isolates tenants. Every new business table must have an `org_id` and the policy template at the end of the migration.
+
+Rate limiting: `supabase/migrations/20261217010000_rate_limits.sql` adds a Postgres-based limiter used by the auth and billing routes. Tune the limits in `src/libs/server/rateLimit.ts`.
+
+Billing provider: set `BILLING_PROVIDER` (default `stripe`). To add Asaas or others, see `docs/billing-providers.md`.
+
+Stripe setup: set `metadata.plan` (`starter`, `creator` or `pro`) on each product. The plan is always derived from the product on the server, never from the client.
 
 ### Environment Configuration:
 
@@ -80,7 +80,7 @@ The environment variables are configured to integrate Sassy with Supabase and St
 ```env
 NEXT_PUBLIC_PROJECT_URL=
 
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 NEXT_PUBLIC_SUPABASE_URL=
 
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=
@@ -145,7 +145,8 @@ With **OAuth**, users can authenticate with their preferred social media account
 Ensure that you have **pnpm** installed. If not, install it globally:
 
 ```bash
-npm install -g pnpm
+corepack enable
+corepack prepare pnpm@10 --activate
 ```
 
 Then, install the project dependencies:
@@ -167,6 +168,14 @@ pnpm dev
 ```
 
 The application will be available at `http://localhost:3000`.
+
+### Memory during build
+
+If `next build` uses too much memory, cap the Node heap:
+
+```bash
+NODE_OPTIONS=--max-old-space-size=4096 pnpm build
+```
 
 ### 4. Database Configuration
 

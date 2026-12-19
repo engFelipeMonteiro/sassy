@@ -2,6 +2,7 @@ import { calculateCurrencyAmount } from "./calculateCurrencyAmount";
 
 export interface InputData {
     id: string;
+    plan?: 'starter' | 'creator' | 'pro';
     productName: string;
     description: string | null;
     interval: 'month' | 'year';
@@ -81,7 +82,9 @@ export function transformPurchasePlansDTO(data: InputData[], translate: (key: st
 
     if (Array.isArray(data)) {
         data.forEach(item => {
-            const planName = item.productName.split(" - ")[1];
+            const planName = item.plan
+                ? item.plan.charAt(0).toUpperCase() + item.plan.slice(1)
+                : item.productName.split(" - ")[1];
             if (!planName || !planDetails[planName]) {
                 console.warn(`Invalid plan name: ${item.productName}`);
                 return;
