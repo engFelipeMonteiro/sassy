@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { MAX_PASSWORD_LENGTH } from "@/constants/auth";
 import { errorResponse, HttpError, readJson, requireString } from "@/libs/server/http";
 import { clientIp, enforceRateLimit, limits } from "@/libs/server/rateLimit";
 import { createClient } from "@/libs/supabase/server";
@@ -9,8 +10,13 @@ export async function POST(request: NextRequest) {
   try {
     const body = await readJson(request);
     const email = requireString(body.email, "email", 254).toLowerCase();
-    const password = requireString(body.password, "password", 256);
-    await enforceRateLimit(limits.signinIp(await clientIp()), limits.signinEmail(email));
+    const password = requireString(body.password, "password", MAX_PASSWORD_LENGTH);
+    const ip = await clientIp();
+    await enforceRateLimit([
+      limits.signinIp(ip),
+      limits.signinIpEmail(ip, email),
+      limits.signinEmailGlobal(email),
+    ]);
 
     const authService = new AuthService(await createClient());
     const user = await authService.signIn(email, password).catch(() => {

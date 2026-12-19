@@ -11,6 +11,8 @@ create table public.rate_limits (
 );
 
 alter table public.rate_limits enable row level security;  -- no policies: server only
+revoke all on public.rate_limits from public, anon, authenticated;
+grant all on public.rate_limits to service_role;
 
 -- Registers one hit for `p_key` and returns true while the caller is within
 -- `p_limit` hits per `p_window_seconds`.
@@ -20,7 +22,9 @@ language plpgsql security definer
 set search_path = ''
 as $$
 declare
-  v_window timestamptz := to_timestamp(floor(extract(epoch from now()) / p_window_seconds) * p_window_seconds);
+  v_window timestamptz := pg_catalog.to_timestamp(
+    pg_catalog.floor(extract(epoch from now()) / p_window_seconds) * p_window_seconds
+  );
   v_count  integer;
 begin
   insert into public.rate_limits as rl (key, window_start, count)
@@ -29,7 +33,7 @@ begin
   returning count into v_count;
 
   -- Opportunistic cleanup of old windows (~1% of calls).
-  if random() < 0.01 then
+  if pg_catalog.random() < 0.01 then
     delete from public.rate_limits where window_start < now() - interval '1 day';
   end if;
 

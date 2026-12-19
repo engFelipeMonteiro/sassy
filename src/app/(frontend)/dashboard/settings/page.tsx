@@ -1,16 +1,25 @@
 import { redirect } from "next/navigation";
 
+import OrgManagement from "@/components/v1/OrgManagement";
 import SettingsOptions from "@/components/v1/SettingsOptions";
 import { getRequestContext } from "@/libs/server/context";
+import { createClient } from "@/libs/supabase/server";
+import OrganizationService from "@/services/organization";
 import { capitalize } from "@/utils/capitalize";
 import { loadTranslationsSSR } from "@/utils/loadTranslationsSSR";
 
-
-export default async function Settings() {
+export default async function Settings({
+  searchParams,
+}: {
+  searchParams?: Promise<{ inviteToken?: string }>;
+}) {
   const { translate } = await loadTranslationsSSR();
   const ctx = await getRequestContext();
   if (!ctx) redirect("/signin");
+
+  const resolvedParams = searchParams ? await searchParams : {};
   const data = ctx.user;
+  const orgs = await new OrganizationService(await createClient()).listForUser(data.id);
 
   return (
     <>
@@ -47,6 +56,22 @@ export default async function Settings() {
           <SettingsOptions
             currentPlan={capitalize(ctx.plan)}
             userEmail={data?.email}
+          />
+
+          <OrgManagement
+            activeOrg={{
+              id: ctx.org.id,
+              name: ctx.org.name,
+              isPersonal: ctx.org.isPersonal,
+              role: ctx.org.role,
+            }}
+            organizations={orgs.map((o) => ({
+              id: o.id,
+              name: o.name,
+              isPersonal: o.isPersonal,
+              role: o.role,
+            }))}
+            initialInviteToken={resolvedParams?.inviteToken ?? ""}
           />
         </div>
       </main>

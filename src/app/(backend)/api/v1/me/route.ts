@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { CURRENT_TERMS_VERSION } from "@/constants/auth";
 import { getRequestContext } from "@/libs/server/context";
 import { errorResponse } from "@/libs/server/http";
 
@@ -9,7 +10,7 @@ export async function GET() {
     const ctx = await getRequestContext();
     if (!ctx) return NextResponse.json({}, { status: 200 });
 
-    const { user, org, plan } = ctx;
+    const { user, org, plan, hasTermsConsent } = ctx;
     return NextResponse.json(
       {
         id: user.id,
@@ -17,6 +18,8 @@ export async function GET() {
         user_metadata: { name: user.user_metadata?.name, avatar_url: user.user_metadata?.avatar_url },
         org: { id: org.id, name: org.name, role: org.role, isPersonal: org.isPersonal },
         plan,
+        termsAccepted: hasTermsConsent,
+        termsVersion: CURRENT_TERMS_VERSION,
       },
       { status: 200 }
     );

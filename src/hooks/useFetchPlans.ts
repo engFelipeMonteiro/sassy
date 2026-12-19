@@ -2,7 +2,6 @@ import { useState, useEffect } from "react";
 
 import { Plan } from "@/components/v1/Pricing/PlanCard";
 import { FIXED_CURRENCY } from "@/constants/fixed-currency";
-import { HAS_FREE_TRIAL } from "@/constants/has-free-trial";
 import { useI18n } from "@/contexts/i18nContext";
 
 
@@ -27,8 +26,7 @@ export const useFetchPlans = (
     },
   ];
 
-  const basePlan =
-    hasFreeplan && !HAS_FREE_TRIAL ? SUBSCRIPTION_PLANS_BASE : [];
+  const basePlan = hasFreeplan ? SUBSCRIPTION_PLANS_BASE : [];
   const [plans, setPlans] = useState<Plan[]>(basePlan);
 
   useEffect(() => {

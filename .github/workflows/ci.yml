@@ -40,9 +40,23 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
 
+  db-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v3
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: supabase db start
+      - run: supabase test db
+      - run: supabase db lint
+      - if: always()
+        run: supabase stop --no-backup
+
   build:
     runs-on: ubuntu-latest
-    needs: test
+    needs: [test, db-test]
 
     steps:
       - uses: actions/checkout@v3
@@ -60,8 +74,16 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build
         env:
+          SKIP_ENV_VALIDATION: "1"
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           NODE_OPTIONS: --max-old-space-size=4096
+      - name: Verify Stripe billing catalog against DB
+        if: ${{ secrets.STRIPE_SECRET_KEY != '' && secrets.SUPABASE_SECRET_KEY != '' && secrets.NEXT_PUBLIC_SUPABASE_URL != '' }}
+        run: pnpm run catalog:verify
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}

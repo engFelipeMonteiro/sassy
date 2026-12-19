@@ -56,7 +56,8 @@ export default function TrialActivation({ status, trialEndsAt }: Props) {
       <div className="flex gap-2">
         <input
           type="text"
-          inputMode="numeric"
+          inputMode="text"
+          autoCapitalize="characters"
           value={cnpj}
           onChange={(e) => setCnpj(e.target.value)}
           placeholder="00.000.000/0000-00"

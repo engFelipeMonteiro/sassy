@@ -54,6 +54,28 @@ const eslintConfig = [
       ],
     }
   },
+  {
+    files: [
+      "src/app/(frontend)/**/*.{ts,tsx,js,jsx}",
+      "src/components/**/*.{ts,tsx,js,jsx}",
+      "src/hooks/**/*.{ts,tsx,js,jsx}",
+      "src/bridges/**/*.{ts,tsx,js,jsx}",
+      "src/contexts/**/*.{ts,tsx,js,jsx}",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@/libs/supabase/admin", "**/libs/supabase/admin*"],
+              message: "Client/UI modules cannot import the privileged Supabase admin client.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];
 
 export default eslintConfig;

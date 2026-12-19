@@ -8,7 +8,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await readJson(request);
     const code = requireString(body.code, "code", 1024);
-    await enforceRateLimit(limits.oauthIp(await clientIp()));
+    await enforceRateLimit([limits.oauthIp(await clientIp())]);
 
     const supabase = await createClient();
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);

@@ -9,6 +9,7 @@ import { accessTier } from "@/libs/server/plans";
 export default async function Dashboard() {
   const ctx = await getRequestContext();
   if (!ctx) redirect('/signin');
+  if (!ctx.hasTermsConsent) return null;
   // Trial over and no subscription: send to the paywall.
   if (ctx.plan === 'expired') redirect('/dashboard/subscription');
 

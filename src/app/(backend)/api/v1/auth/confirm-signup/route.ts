@@ -9,7 +9,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await readJson(request);
     const token = requireString(body.token, "token", 1024);
-    await enforceRateLimit(limits.confirmIp(await clientIp()));
+    await enforceRateLimit([limits.confirmIp(await clientIp())]);
 
     const authService = new AuthService(await createClient());
     const user = await authService.confirmEmail(token, "signup").catch(() => {

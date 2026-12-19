@@ -50,8 +50,10 @@ export default class AuthService {
         return true;
     }
 
-    async updatePassword(password: string): Promise<boolean> {
-        const { error } = await this.supabase.auth.updateUser({ password });
+    async updatePassword(password: string, nonce?: string): Promise<boolean> {
+        const { error } = await this.supabase.auth.updateUser(
+            nonce ? { password, nonce } : { password }
+        );
         this.handleError(error);
         return true;
     }

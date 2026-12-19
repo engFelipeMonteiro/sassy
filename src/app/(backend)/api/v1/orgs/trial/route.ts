@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { requireContext } from "@/libs/server/context";
 import { lookupCnpj } from "@/libs/server/cnpjLookup";
+import { requireContext } from "@/libs/server/context";
 import { errorResponse, HttpError, readJson, requireString } from "@/libs/server/http";
 import { enforceRateLimit, limits } from "@/libs/server/rateLimit";
-import { supabaseServerClient } from "@/libs/supabase/server";
+import { supabaseAdminClient } from "@/libs/supabase/admin";
 import { normalizeCnpj } from "@/utils/cnpj";
 
 const MESSAGES: Record<string, [number, string]> = {
@@ -21,7 +21,9 @@ const MESSAGES: Record<string, [number, string]> = {
 export async function POST(request: NextRequest) {
   try {
     const { user, org } = await requireContext(["owner", "admin"]);
-    await enforceRateLimit(limits.trialUser(user.id), limits.trialOrg(org.id));
+    await enforceRateLimit([limits.trialUser(user.id), limits.trialOrg(org.id)], {
+      mode: "fail-closed",
+    });
 
     const body = await readJson(request);
     const cnpj = normalizeCnpj(requireString(body.cnpj, "cnpj", 32));
@@ -34,7 +36,7 @@ export async function POST(request: NextRequest) {
     if (!info) throw new HttpError(404, "CNPJ not found");
     if (!info.active) throw new HttpError(422, "CNPJ is not active");
 
-    const { data, error } = await supabaseServerClient.rpc("claim_trial", {
+    const { data, error } = await supabaseAdminClient.rpc("claim_trial", {
       p_org_id: org.id,
       p_cnpj: cnpj,
       p_legal_name: info.legalName,

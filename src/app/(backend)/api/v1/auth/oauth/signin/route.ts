@@ -11,7 +11,7 @@ const ALLOWED_PROVIDERS: Provider[] = ["google", "facebook", "twitter"];
 
 export async function POST(request: NextRequest) {
   try {
-    await enforceRateLimit(limits.oauthIp(await clientIp()));
+    await enforceRateLimit([limits.oauthIp(await clientIp())]);
     const { provider } = await readJson<{ provider?: unknown }>(request);
     if (!ALLOWED_PROVIDERS.includes(provider as Provider)) {
       throw new HttpError(400, "Unsupported provider");

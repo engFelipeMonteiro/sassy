@@ -10,6 +10,7 @@ import ButtonComponent from "@/components/v1/Button";
 import FooterAuthScreenComponent from "@/components/v1/FooterAuthScreen";
 import InputComponent from "@/components/v1/Input";
 import OAuth from "@/components/v1/OAuth";
+import { MIN_PASSWORD_LENGTH } from "@/constants/auth";
 import { ROUTES } from "@/constants/routes-constants";
 import { useI18n } from "@/contexts/i18nContext";
 import { isValidEmail } from "@/utils/isValidEmail";
@@ -67,7 +68,7 @@ export default function SignIn() {
       });
 
       const isValidEmailResponse = isValidEmail(state.inputValue.email);
-      const isPasswordValid = state.inputValue.password.length >= 6;
+      const isPasswordValid = state.inputValue.password.length >= MIN_PASSWORD_LENGTH;
 
       if (!isValidEmailResponse || !isPasswordValid) {
         dispatch({

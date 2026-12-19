@@ -1,24 +1,34 @@
-import { StripeBillingProvider } from "./stripe";
-import { BillingProvider, BillingProviderId } from "./types";
+import { AsaasGateway } from "./asaas";
+import { StripeGateway } from "./stripe";
+import { BillingProviderId, PaymentGateway } from "./types";
 
 export * from "./types";
 
-const factories: Record<BillingProviderId, (() => BillingProvider) | undefined> = {
-  stripe: () => new StripeBillingProvider(),
-  asaas: undefined, // see docs/billing-providers.md
+const factories: Record<BillingProviderId, () => PaymentGateway> = {
+  stripe: () => new StripeGateway(),
+  asaas: () => new AsaasGateway(),
 };
 
-const cache = new Map<BillingProviderId, BillingProvider>();
+const cache = new Map<BillingProviderId, PaymentGateway>();
 
-export function getBillingProvider(id?: BillingProviderId): BillingProvider {
+export function getPaymentGateway(id?: BillingProviderId): PaymentGateway {
   const providerId = id ?? ((process.env.BILLING_PROVIDER as BillingProviderId) || "stripe");
   const factory = factories[providerId];
-  if (!factory) throw new Error(`Billing provider not configured: ${providerId}`);
-
-  let provider = cache.get(providerId);
-  if (!provider) {
-    provider = factory();
-    cache.set(providerId, provider);
+  if (!factory) {
+    throw new Error(`Payment gateway not configured: ${providerId}`);
   }
-  return provider;
+
+  let gateway = cache.get(providerId);
+  if (!gateway) {
+    gateway = factory();
+    cache.set(providerId, gateway);
+  }
+  return gateway;
+}
+
+/** @deprecated Prefer `getPaymentGateway` */
+export const getBillingProvider = getPaymentGateway;
+
+export function resetPaymentGatewayCache(): void {
+  cache.clear();
 }

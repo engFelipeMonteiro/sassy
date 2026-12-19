@@ -9,6 +9,7 @@ import FooterAuthScreenComponent from "@/components/v1/FooterAuthScreen";
 import InputComponent from "@/components/v1/Input";
 import OAuth from "@/components/v1/OAuth";
 import PasswordStrengthIndicator from "@/components/v1/PasswordStrength";
+import { MIN_PASSWORD_LENGTH } from "@/constants/auth";
 import { useI18n } from "@/contexts/i18nContext";
 import { isValidEmail } from "@/utils/isValidEmail";
 
@@ -90,7 +91,7 @@ export default function SignUp() {
       });
 
       const isValidEmailResponse = isValidEmail(state.inputValue.email);
-      const isPasswordValid = state.inputValue.password.length >= 6;
+      const isPasswordValid = state.inputValue.password.length >= MIN_PASSWORD_LENGTH;
       const isPasswordsMatch =
         state.inputValue.password === state.inputValue.confirmPassword;
 
@@ -105,6 +106,7 @@ export default function SignUp() {
               : translate("errors.confirm-password"),
           },
         });
+        return;
       }
 
       if (!state.isTermsAccepted) {
@@ -112,13 +114,14 @@ export default function SignUp() {
           type: "SET_ERRORS",
           payload: { terms: translate("errors.terms") },
         });
-        throw new Error("Terms not accepted");
+        return;
       }
 
       const signUpBridge = new SignUpBridge();
       const response = await signUpBridge.execute({
         email: state.inputValue.email,
         password: state.inputValue.password,
+        termsAccepted: state.isTermsAccepted,
       });
 
       if (response?.id) {
